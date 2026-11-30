@@ -6,7 +6,9 @@ description: Workflow for physical modelling and fabrication, laser-cut MDF/acry
 # Modelagem: laser (DXF) and 3D printing (STL, G-code)
 
 This folder is self-contained: every shared tool lives here and one file owns each job. Run the tools, don't rewrite them.
-Start a new laser project by copying `exemplo_projeto.py`.
+Layout: `scripts/` (every Python tool, named below by file name), `references/` (rules per area, fit log), `assets/`
+(viewer template, demo viewer, Mac print app), `stubs/` (type stubs).
+Start a new laser project by copying `scripts/exemplo_projeto.py`.
 After changing anything in this folder, run the self-test and the type check (below).
 
 ## Read before acting
@@ -15,18 +17,18 @@ area**, and only the areas the job touches.
 
 | The job involves | Read |
 |---|---|
-| a new object (nothing designed yet) | `intake.md`, before any geometry |
-| MDF or acrylic, DXF, art, engraving, delivery of sheets | `laser.md` |
-| any joint between parts | `joints.md` |
-| turning a printed part into MDF or the reverse, or choosing between them | `laser.md`, `printing.md` (section "MDF or print") |
-| STL, finding models, slicing, sending G-code to the printer | `printing.md` |
-| a robot, bought parts, their sizes | `robots.md` |
-| a 3D assembly view | `viewer.md` |
-| `.scad` files or installing OpenSCAD | `openscad.md` |
+| a new object (nothing designed yet) | `references/intake.md`, before any geometry |
+| MDF or acrylic, DXF, art, engraving, delivery of sheets | `references/laser.md` |
+| any joint between parts | `references/joints.md` |
+| turning a printed part into MDF or the reverse, or choosing between them | `references/laser.md`, `references/printing.md` (section "MDF or print") |
+| STL, finding models, slicing, sending G-code to the printer | `references/printing.md` |
+| a robot, bought parts, their sizes | `references/robots.md` |
+| a 3D assembly view | `references/viewer.md` |
+| `.scad` files or installing OpenSCAD | `references/openscad.md` |
 
 A new rule goes in the file of its area; this one only gets what applies to every job.
 
-## Tools in this folder
+## Tools (`scripts/` unless a path says otherwise)
 | File | Job |
 |---|---|
 | `laserlib.py` | DXF drawing, text and art, raster engraving, fit (`widen_windows`, `make_coupon`), nesting (`nest_and_write`), previews (`render_dxf`) |
@@ -35,33 +37,33 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 | `joint_audit.py` | `audit(...)`: every tab against its window, empty windows, interference (flat base + standing parts) |
 | `joinery.py` | a joint declared once cuts the window and adds the tab (`cut_joints`, `joint_problems`, `solids`); for new designs |
 | `caixa.py <outdir> --largura --fundo --altura [--sem-tampa] [--texto] [--manual]` | closed-window box from inner sizes: checks, DXF, previews, viewer |
-| `intake.md`, `laser.md`, `printing.md`, `robots.md`, `viewer.md`, `openscad.md` | rules per area (table above) |
-| `joints.md` | catalog of joint types (laser and printed), dimensions, what was really tested, what is banned |
-| `fit_log.py add\|show\|check` + `fit_log.csv` | real cut and print results, one row each; starts empty |
+| `references/intake.md`, `references/laser.md`, `references/printing.md`, `references/robots.md`, `references/viewer.md`, `references/openscad.md` | rules per area (table above) |
+| `references/joints.md` | catalog of joint types (laser and printed), dimensions, what was really tested, what is banned |
+| `fit_log.py add\|show\|check` + `references/fit_log.csv` | real cut and print results, one row each; starts empty |
 | `collide.py` | `Collider`: 3D collision test between assembly parts (voxels) |
-| `assembly3d.py` + `assembly3d_template.html` | interactive 3D viewer, with materials and STL meshes |
+| `assembly3d.py` + `assets/assembly3d_template.html` | interactive 3D viewer, with materials and STL meshes |
 | `render3d.py viewer.html out.png [--explode N] [--zoom F] [--top] [--materials]` | PNG of a viewer, to look at it and send it |
 | `stl_bbox.py` (`python3 -I stl_bbox.py <folder\|file>`) | sizes of STL parts, identical ones counted |
-| `imprimir_gcode.py` + `gcode_app/` | send a G-code to the printer over USB; Mac app and Finder quick action |
+| `imprimir_gcode.py` + `assets/gcode_app/` | send a G-code to the printer over USB; Mac app and Finder quick action |
 | `exemplo_projeto.py <outdir>` | runnable example of the whole laser pipeline (DXF, previews, viewer, checks) |
 | `robot_parts.py` | catalog of bought robot parts with sources (`PARTS`, `volume`, `holes`, `to_measure`) |
 | `manual.py` | PDF assembly manual: parts list and one rendered page per step (`write_manual`) |
 | `bom.py` | shopping list, mass, centre of mass, current and battery time of an assembly; gaps listed as MEDIR |
 | `exemplo_robo.py <outdir>` | runnable example of a robot assembly from the catalog |
 | `autoteste.py` | self-test: both examples run clean and every check complains about a broken input; exit 1 if one stays quiet |
-| `exemplo_montagem_3d.html` | demo viewer (output of `exemplo_projeto.py`; output only, never edit) |
+| `assets/exemplo_montagem_3d.html` | demo viewer (output of `exemplo_projeto.py`; output only, never edit) |
 
 ## Setup (this Mac)
 - Python for everything laser/3D: `~/.venvs/laser`. Recreate with `python3 -m venv ~/.venvs/laser` then
   `~/.venvs/laser/bin/pip install -r ~/.claude/skills/modelagem/requirements.txt`. Run scripts with `-B` (no caches here).
-- Scripts import from a project with `sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem"))`.
+- Scripts import from a project with `sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem/scripts"))`.
 - `render3d.py` and the viewer need Google Chrome / a browser plus network (three.js from a CDN).
 - G-code sending needs `pyserial`: the app uses `~/.venvs/seguidor`.
-- Self-test (from this folder; no printer, writes only to a temporary folder): `~/.venvs/laser/bin/python -B autoteste.py`.
+- Self-test (from this folder; no printer, writes only to a temporary folder): `~/.venvs/laser/bin/python -B scripts/autoteste.py`.
   A new check gets a case there, with the broken input that makes it complain.
 - Type check (strict, `mypy.ini`; `uv` fetches mypy and the stubs, nothing is added to the venv):
   `uv run --no-project --python ~/.venvs/laser/bin/python --with-requirements requirements.txt --with-requirements requirements-dev.txt mypy`
-- Slicer: Creality Slicer (`open -a "Creality Slicer" *.stl`). OpenSCAD: `openscad.md`.
+- Slicer: Creality Slicer (`open -a "Creality Slicer" *.stl`). OpenSCAD: `references/openscad.md`.
 
 ## Checks
 - **Collision**: `Collider(spinning={...}, allowed=[{...}]).collisions(parts)` on the solid parts (no `noedge` art). Give rotating parts the `spinning` label so they fill the swept disc, and `allowed` for pairs that must interpenetrate (a wedge in its pin). Not covered: cables, clearances, assembly order, strength, overlaps below a voxel.

@@ -2,7 +2,7 @@
 
 Each part = one flat polygon (outline + holes, in its own face-up frame) placed in 3D by
 an origin `o` and three axes (u, v, n); it is extruded `t` along n. Explode slider offset `ex`.
-See viewer.md. Template: assembly3d_template.html (three.js r128 from CDN).
+See viewer.md. Template: assets/assembly3d_template.html (three.js r128 from CDN).
 """
 import json
 from collections.abc import Sequence
@@ -15,7 +15,7 @@ from shapely.geometry.polygon import LinearRing
 
 from stl_bbox import vertices
 
-HERE = Path(__file__).parent
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
 MAX_TRIANGLES = 150_000                  # about 8 MB of HTML; above it the page crawls
 Material = Literal["mdf", "acrylic", "printed", "bought"]
 
@@ -70,7 +70,7 @@ def write_html(path: str | Path, title: str, parts: Sequence[dict[str, object]],
     """legend rows: [num, name, sheet, where, how, tag]; tag in ok | solto | sem | estudo."""
     data = {"inst": parts, "legend": legend, "cam": {"pos": cam_pos, "target": cam_target},
             "hide": list(hide), "hideLabel": hide_label, "hideOn": hide_on}
-    html = (HERE / "assembly3d_template.html").read_text()
+    html = (ASSETS / "assembly3d_template.html").read_text()
     html = html.replace("__TITLE__", title).replace("__DATA__", json.dumps(data, ensure_ascii=False))
     Path(path).write_text(html)
     return len(html)

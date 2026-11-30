@@ -10,7 +10,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem"))
+sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem/scripts"))
 from shapely.affinity import translate
 from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry

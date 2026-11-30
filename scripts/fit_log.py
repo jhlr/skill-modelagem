@@ -17,8 +17,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple, cast
 
-HERE = Path(__file__).resolve().parent
-LOG, JOINTS = HERE / "fit_log.csv", HERE / "joints.md"
+REFERENCES = Path(__file__).resolve().parent.parent / "references"
+LOG, JOINTS = REFERENCES / "fit_log.csv", REFERENCES / "joints.md"
 FIELDS = ("date", "process", "material", "thickness_mm", "joint", "drawn_mm", "result", "note")
 PROCESSES = ("laser", "print")
 RESULTS = {"snug": "held by friction, as wanted", "loose": "falls out or wobbles", "tight": "did not go in",

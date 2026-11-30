@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem"))
+sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem/scripts"))
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
 

@@ -1,7 +1,7 @@
 """Shared helpers for laser-MDF DXF generators (single source of truth).
 
 Import from a project script with:
-    import sys; sys.path.insert(0, str(__import__("pathlib").Path.home() / ".claude/skills/modelagem"))
+    import sys; sys.path.insert(0, str(__import__("pathlib").Path.home() / ".claude/skills/modelagem/scripts"))
     from laserlib import *
 
 Conventions (see laser.md): layers CUT (red) and ENGRAVE (blue) only; every drawn
