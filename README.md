@@ -17,6 +17,9 @@ python3 -m venv ~/.venvs/laser && ~/.venvs/laser/bin/pip install -r ~/.claude/sk
 ~/.venvs/laser/bin/python -B ~/.claude/skills/modelagem/exemplo_projeto.py /tmp/exemplo
 ```
 
+Robot assemblies: `robot_parts.py` is a catalog of bought parts with sources (check them on the real part);
+`exemplo_robo.py` builds a layout from it.
+
 `SKILL.md` is the entry point (rules, tools, setup); `joints.md` is the joint catalog. `imprimir_gcode.py` drives a real
 printer and ignores the temperatures in the G-code file: read its section in `SKILL.md` first.
 
