@@ -24,15 +24,19 @@ from shapely.affinity import translate
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
+import assembly3d
+import caixa
 import dxf_preflight
 import exemplo_projeto as proj
 import imprimir_gcode as gcode
+import joinery
 import exemplo_robo as robot
 import fit_log
 import render3d
 import stl_bbox
-from assembly3d import part
-from collide import Collider
+from assembly3d import mesh, part
+from collide import Collider, corners
+from joinery import Joint, joint_problems
 from joint_audit import Place
 from laserlib import SHEET, emit_engrave, make_coupon, nest_and_write, new_doc, rect
 from robot_parts import holes
@@ -378,9 +382,76 @@ def clean_runs(workdir: Path) -> list[str]:
     return failures
 
 
+def box_cases(workdir: Path) -> Iterator[Case]:
+    good = caixa.build(caixa.BoxSpec(80, 60, 40))
+    front = good.outlines["frente"]
+    x0, y0, x1, y1 = Polygon(front.interiors[0]).bounds
+
+    def broken(name: str, expect: str, poly: Polygon) -> Case:
+        return Case(name, lambda: joint_problems(good.plates, good.outlines | {"frente": poly}, good.joints), expect)
+
+    filled = Polygon(front.exterior, list(front.interiors)[1:])
+    yield broken("box window missing", "window missing", filled)
+    yield broken("box window nobody uses", "receives 0 tabs", cut(front, box(30, 10, 42, 12.4)))
+    yield broken("box window 1 mm too tall", "window missing or the wrong size", cut(front, box(x0, y0, x1, y1 + 1)))
+    yield broken("box tab cut off", "tab missing", cut(front, box(0, -3, 80, -0.5)))
+    near = Joint("esquerda", "frente", 8.5, 12.0)
+    yield Case("box window at the edge", lambda: joint_problems(
+        good.plates, joinery.cut_joints(good.plates, [near]), [near]), "from the edge")
+    yield Case("box tab through a closed face",
+               lambda: caixa.check(good._replace(outlines=good.outlines | {"frente": filled}), {}), "window missing")
+    solid = good.outlines | {"frente": Polygon(front.exterior)}
+    yield Case("box walls crossing without windows",
+               lambda: caixa.check(good._replace(outlines=solid, joints=[]), {}), "occupy the same place")
+    art = caixa.front_text(good, "TESTE")
+    yield Case("box art off the face", lambda: caixa.check(good, {"frente": translate(art, 80.0)}), "art leaves")
+    yield Case("box art under the table", lambda: caixa.check(good, {"fundo": art}), "touches the table")
+    yield Case("box too small", lambda: raised(lambda: caixa.build(caixa.BoxSpec(15, 60, 40)), ValueError), "too small")
+    out = workdir / "box-refused"
+    yield Case("refused box writes nothing", lambda: [] if out.exists() else raised(
+        lambda: caixa.write(good, out, {"fundo": art}), ValueError), "box checks failed")
+
+
+def box_quiet(workdir: Path) -> list[str]:
+    """Boxes from the smallest to a two-sheet one, with and without lid, pass their own checks and the pre-flight."""
+    found: list[str] = []
+    sizes = ((20, 20, 16, True), (80, 60, 40, True), (47, 90, 25, False), (150, 100, 70, True))
+    for number, (w, d, h, lid) in enumerate(sizes):
+        try:
+            made = caixa.build(caixa.BoxSpec(w, d, h, lid))
+            quietly(lambda: caixa.write(made, workdir / f"box-{number}", {"frente": caixa.front_text(made, "OK", 4.0)}))
+        except (AssertionError, ValueError) as error:
+            found.append(f"good box {w} x {d} x {h} refused: {error}")
+    return found
+
+
+def triangle_stl(path: Path, triangles: int = 1) -> Path:
+    facet = "facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 5 3\nendloop\nendfacet\n"
+    path.write_text("solid t\n" + facet * triangles + "endsolid t\n")
+    return path
+
+
+def mesh_cases(workdir: Path) -> Iterator[Case]:
+    empty = triangle_stl(workdir / "empty.stl", 0)
+    yield Case("STL without triangles", lambda: raised(lambda: mesh(1, "m", empty, "#fff")), "no triangles")
+    huge = triangle_stl(workdir / "huge.stl", assembly3d.MAX_TRIANGLES + 1)
+    yield Case("STL too heavy for the viewer", lambda: raised(lambda: mesh(1, "m", huge, "#fff")), "coarser mesh")
+    one = mesh(1, "m", triangle_stl(workdir / "one.stl"), "#fff", o=(100, 0, 0))
+    yield Case("collision test on a mesh", lambda: raised(lambda: Collider().collisions([one, one]), ValueError),
+               "no collision test for STL")
+
+
+def mesh_quiet(workdir: Path) -> list[str]:
+    """A mesh lands where its frame puts it."""
+    one = mesh(1, "m", triangle_stl(workdir / "placed.stl"), "#fff", o=(100, 0, 0), u=(0, 1, 0), v=(-1, 0, 0))
+    got = (corners(one).min(0).tolist(), corners(one).max(0).tolist())
+    return [] if got == ([95.0, 0.0, 0.0], [100.0, 10.0, 3.0]) else [f"mesh placed at {got}"]
+
+
 SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, print_cases,
-                                                    fit_cases, robot_cases, file_cases)
-QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet)
+                                                    fit_cases, robot_cases, file_cases,
+                                                    box_cases, mesh_cases)
+QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet)
 
 
 def main() -> int:

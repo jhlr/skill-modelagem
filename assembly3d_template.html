@@ -38,22 +38,34 @@ const ctl=new THREE.OrbitControls(cam,ren.domElement);ctl.target.set(...D.cam.ta
 scene.add(new THREE.HemisphereLight(0xffffff,0x887766,0.95));
 const dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(300,-400,600);scene.add(dl);
 const groups=[];
+// outline of an extruded polygon from its own rings: edges found in the triangulation draw stray lines between aligned holes
+function outline(s,t){const p=[];[s.ext,...s.holes].forEach(r=>r.forEach((a,i)=>{
+ const b=r[(i+1)%r.length],z=r[(i+r.length-1)%r.length],x1=a[0]-z[0],y1=a[1]-z[1],x2=b[0]-a[0],y2=b[1]-a[1];
+ p.push(a[0],a[1],0,b[0],b[1],0,a[0],a[1],t,b[0],b[1],t);
+ if(Math.abs(Math.atan2(x1*y2-y1*x2,x1*x2+y1*y2))>Math.PI/6)p.push(a[0],a[1],0,a[0],a[1],t)}));
+ return new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(p,3))}
 function sprite(t,c){const k=document.createElement('canvas');k.width=k.height=64;const x=k.getContext('2d');
 x.fillStyle=c;x.beginPath();x.arc(32,32,30,0,7);x.fill();x.fillStyle='#fff';x.font='bold 34px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,32,34);
 const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(k),depthTest:false}));s.scale.set(14,14,1);s.renderOrder=9;return s}
 D.inst.forEach(p=>{
  const g=new THREE.Group();
  const mats=[];
- p.shape.forEach(s=>{
-  const sh=new THREE.Shape(s.ext.map(a=>new THREE.Vector2(a[0],a[1])));
-  s.holes.forEach(h=>sh.holes.push(new THREE.Path(h.map(a=>new THREE.Vector2(a[0],a[1])))));
-  const geo=new THREE.ExtrudeGeometry(sh,{depth:p.t,bevelEnabled:false});
+ const solid=(geo,edges)=>{
   const look=MAT[p.material],opt={color:p.color,side:THREE.DoubleSide};
   const mat=look.shine?new THREE.MeshPhongMaterial({...opt,shininess:look.shine,specular:0x555555}):new THREE.MeshLambertMaterial(opt);mats.push(mat);
   const m=new THREE.Mesh(geo,mat);
-  const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,30),new THREE.LineBasicMaterial({color:look.edge}));
+  const e=new THREE.LineSegments(edges,new THREE.LineBasicMaterial({color:look.edge}));
   (p.noedge?[m]:[m,e]).forEach(o=>{o.matrixAutoUpdate=false;o.matrix.makeBasis(new THREE.Vector3(...p.u),new THREE.Vector3(...p.v),new THREE.Vector3(...p.n));o.matrix.setPosition(...p.o);g.add(o)});
+ };
+ p.shape.forEach(s=>{
+  const sh=new THREE.Shape(s.ext.map(a=>new THREE.Vector2(a[0],a[1])));
+  s.holes.forEach(h=>sh.holes.push(new THREE.Path(h.map(a=>new THREE.Vector2(a[0],a[1])))));
+  solid(new THREE.ExtrudeGeometry(sh,{depth:p.t,bevelEnabled:false}),outline(s,p.t));
  });
+ if(p.mesh){
+  const geo=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(p.mesh,3));
+  geo.computeVertexNormals();solid(geo,new THREE.EdgesGeometry(geo,30));
+ }
  const bb=new THREE.Box3().setFromObject(g),c=bb.getCenter(new THREE.Vector3());
  const sp=sprite(p.num,p.color==='#d94a4a'?'#c62828':'#222');sp.position.copy(c);sp.position.z=bb.max.z+8;if(!p.noedge&&p.badge!==false)g.add(sp);
  g.userData={p,mats,sp,base:new THREE.Vector3(),ex:new THREE.Vector3(...p.ex)};

@@ -13,7 +13,10 @@ from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import LinearRing
 
+from stl_bbox import vertices
+
 HERE = Path(__file__).parent
+MAX_TRIANGLES = 150_000                  # about 8 MB of HTML; above it the page crawls
 Material = Literal["mdf", "acrylic", "printed", "bought"]
 
 
@@ -44,6 +47,21 @@ def part(num: int, label: str, geom: BaseGeometry, o: Sequence[float], u: Sequen
     return {"num": num, "label": label, "shape": shape_data(geom, simplify), "o": list(o), "u": list(u),
             "v": list(v), "n": list(n), "color": color, "ex": list(ex), "t": t, "noedge": noedge, "badge": badge,
             "material": material}
+
+
+def mesh(num: int, label: str, stl: str | Path, color: str, o: Sequence[float] = (0, 0, 0), u: Sequence[float] = (1, 0, 0),
+         v: Sequence[float] = (0, 1, 0), n: Sequence[float] = (0, 0, 1), ex: Sequence[float] = (0, 0, 0), badge: bool = True,
+         material: Material = "printed") -> dict[str, object]:
+    """An STL as a viewer part: its point (x, y, z) goes to o + x*u + y*v + z*n. For looking only: `collide` refuses
+    mesh parts, so test collisions on extruded stand-ins."""
+    assert material in get_args(Material), f"unknown material {material!r}"
+    points = vertices(Path(stl).read_bytes())
+    assert points, f"{stl}: no triangles"
+    assert len(points) <= 3 * MAX_TRIANGLES, (f"{stl}: {len(points) // 3} triangles, the viewer takes {MAX_TRIANGLES}; "
+                                              "export a coarser mesh")
+    return {"num": num, "label": label, "shape": [], "mesh": [round(c, 2) for point in points for c in point],
+            "o": list(o), "u": list(u), "v": list(v), "n": list(n), "color": color, "ex": list(ex), "t": 0, "noedge": False,
+            "badge": badge, "material": material}
 
 
 def write_html(path: str | Path, title: str, parts: Sequence[dict[str, object]], legend: Sequence[Sequence[object]],

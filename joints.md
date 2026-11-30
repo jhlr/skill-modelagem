@@ -30,6 +30,11 @@ then update the "Status" here. An empty log means nothing was recorded, not that
 - **Open finger joints**, open **cross-lap / half-lap** slots, **T-slot captive nuts**: all need an open notch; only if the user asks.
 - **Snap fits** in MDF or acrylic: they break. **Glue** as the design's retention.
 
+### Declare the joint once
+New designs use `joinery`: `Plate` (bare body + 3D frame) and `Joint(guest, host, at, width)`; `cut_joints` draws both sides
+and applies the fit, `joint_problems` checks the final outlines. Then run `collide.Collider` on `solids(...)`: a tab through
+solid material shows up only there. `caixa.py` is the worked case (box; digital only, never cut). Assembly order is still yours.
+
 ### Checking a laser joint
 1. `widen_windows(poly, T, WIN)` once, for every part; oblique slots and round holes get `+ (WIN - T)` by hand, and guards that
    measure bridges between windows must allow the 0.1 mm loss.

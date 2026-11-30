@@ -31,11 +31,13 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 | `laserlib.py` | DXF drawing, text and art, raster engraving, fit (`widen_windows`, `make_coupon`), nesting (`nest_and_write`), previews (`render_dxf`) |
 | `dxf_preflight.py <dxf\|folder> [--margem 5]` | final check of the DXF as the laser sees it (see Checks); `nest_and_write` runs it before writing |
 | `joint_audit.py` | `audit(...)`: every tab against its window, empty windows, interference (flat base + standing parts) |
+| `joinery.py` | a joint declared once cuts the window and adds the tab (`cut_joints`, `joint_problems`, `solids`); for new designs |
+| `caixa.py <outdir> --largura --fundo --altura [--sem-tampa] [--texto]` | closed-window box from inner sizes: checks, DXF, previews, viewer |
 | `intake.md`, `laser.md`, `printing.md`, `robots.md`, `viewer.md`, `openscad.md` | rules per area (table above) |
 | `joints.md` | catalog of joint types (laser and printed), dimensions, what was really tested, what is banned |
 | `fit_log.py add\|show\|check` + `fit_log.csv` | real cut and print results, one row each; starts empty |
 | `collide.py` | `Collider`: 3D collision test between assembly parts (voxels) |
-| `assembly3d.py` + `assembly3d_template.html` | interactive 3D viewer, with materials |
+| `assembly3d.py` + `assembly3d_template.html` | interactive 3D viewer, with materials and STL meshes |
 | `render3d.py viewer.html out.png [--explode N] [--zoom F] [--top] [--materials]` | PNG of a viewer, to look at it and send it |
 | `stl_bbox.py` (`python3 -I stl_bbox.py <folder\|file>`) | sizes of STL parts, identical ones counted |
 | `imprimir_gcode.py` + `gcode_app/` | send a G-code to the printer over USB; Mac app and Finder quick action |

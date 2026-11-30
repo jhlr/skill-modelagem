@@ -8,7 +8,7 @@
 A part's owner is its `group` key, or its `num` when it has none; parts of one owner never collide. Pass only solid parts
 (no `noedge` art). Parts whose label is in `spinning` rotate: they fill their whole outline, holes included. `allowed` lists
 label pairs that may interpenetrate (a wedge locked inside its pin). Overlaps below `min_volume` mm3 are ignored.
-Not covered: cables, clearances, assembly order, strength; interferences smaller than a voxel can be missed.
+STL parts (`assembly3d.mesh`) are refused. Not covered: cables, clearances, assembly order, strength; interferences smaller than a voxel can be missed.
 Needs numpy and shapely >= 2.
 """
 import json
@@ -42,6 +42,10 @@ def frame(p: Part) -> tuple[Vec, Vec, Vec, Vec, float]:
 def corners(p: Part) -> Vec:
     """World coordinates of the prism's vertices (bounding boxes, heights, sizes)."""
     o, u, v, n, t = frame(p)
+    if "mesh" in p:                                          # STL part: its own points
+        xyz = np.asarray(p["mesh"], dtype=np.float64).reshape(-1, 3)
+        placed: Vec = o + xyz[:, :1] * u + xyz[:, 1:2] * v + xyz[:, 2:] * n
+        return placed
     pts = np.asarray([pt for shape in cast(list[Shape], p["shape"]) for pt in shape["ext"]], dtype=np.float64)
     flat: Vec = o + pts[:, :1] * u + pts[:, 1:] * v
     return np.concatenate([flat, flat + t * n])
@@ -93,6 +97,9 @@ class Collider:
 
     def collisions(self, parts: Sequence[Part]) -> dict[tuple[str, str], tuple[float, set[int]]]:
         """{(owner, owner): (mm3, indices into `parts`)} for parts of different owners that occupy the same place."""
+        meshes = sorted({str(p["label"]) for p in parts if "mesh" in p})
+        if meshes:
+            raise ValueError(f"no collision test for STL meshes ({', '.join(meshes)}): pass extruded stand-ins")
         found: dict[tuple[str, str], tuple[float, set[int]]] = {}
         for i, a in enumerate(parts):
             for j in range(i + 1, len(parts)):
