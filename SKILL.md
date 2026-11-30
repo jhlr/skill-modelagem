@@ -13,6 +13,7 @@ After changing anything in this folder, run the self-test and the type check (be
 | File | Job |
 |---|---|
 | `laserlib.py` | DXF drawing, text and art, raster engraving, fit (`widen_windows`, `make_coupon`), nesting (`nest_and_write`), previews (`render_dxf`) |
+| `dxf_preflight.py <dxf\|folder> [--margem 5]` | final check of the DXF as the laser sees it (see Checks); `nest_and_write` runs it before writing |
 | `joint_audit.py` | `audit(...)`: every tab against its window, empty windows, interference (flat base + standing parts) |
 | `joints.md` | catalog of joint types (laser and printed), dimensions, what was really tested, what is banned |
 | `collide.py` | `Collider`: 3D collision test between assembly parts (voxels) |
@@ -115,6 +116,10 @@ Start from `exemplo_robo.py`.
 ## Checks
 - **Collision**: `Collider(spinning={...}, allowed=[{...}]).collisions(parts)` on the solid parts (no `noedge` art). Give rotating parts the `spinning` label so they fill the swept disc, and `allowed` for pairs that must interpenetrate (a wedge in its pin). Not covered: cables, clearances, assembly order, strength, overlaps below a voxel.
 - **Joint audit**: model and parameters in `joint_audit.py` (`Place`, side tabs, slide slack).
+- **DXF pre-flight** (`dxf_preflight.py`): open or unfilled geometry on ENGRAVE, other layers, the same path cut twice, anything
+  past the 280 x 200 sheet minus 5 mm, a tab window under 4 mm from its part's edge (0.1 allowed for `widen_windows`).
+  `nest_and_write` writes nothing if a sheet fails. Run it by hand on any other final DXF (OpenSCAD export, edited file)
+  before cutting; `--margem 0` for a single piece at the origin. Not covered: raster PNG, spacing between holes.
 
 ## Reusable files, no messy copies (applies to DXF, STL, G-code)
 1. **One file per unique part**, never N identical copies; quantity in the name (`rolete - imprimir 7.stl`, `lateral - cortar 2.dxf`).

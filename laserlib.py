@@ -26,9 +26,12 @@ from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import LinearRing
 from shapely.ops import unary_union
 
+from dxf_preflight import Sheet, check_doc
+
 T = 2.4                       # MDF thickness, ALWAYS 2.4 (unless a source file imposes its own)
 SHEET_W, SHEET_H = 280.0, 200.0   # real stock is 20x28 cm (corrected 2026-11-19; was 300)
 MARGIN, GAP = 5.0, 5.0
+SHEET = Sheet(SHEET_W, SHEET_H, MARGIN)
 LINE_W = 0.4                  # drawn lines -> 0.4 mm solid strokes on ENGRAVE (the laser cuts green/open lines)
 FONT = "/System/Library/Fonts/Avenir Next.ttc"
 
@@ -129,6 +132,13 @@ def render_dxf(path: Path, out_dir: Path, sheet_ref: bool = True) -> None:
     plt.close(fig)
 
 
+def _refuse(checked: dict[str, list[str]]) -> None:
+    """Stop before any file is written if the pre-flight found something."""
+    found = [f"{name}: {problem}" for name, problems in checked.items() for problem in problems]
+    if found:
+        raise ValueError("DXF pre-flight failed:\n  " + "\n  ".join(found))
+
+
 def make_coupon(path: Path, center: float = T, steps: int = 13, step: float = 0.05) -> None:
     """Fit coupon card: `steps` windows 14 mm long, heights center +/- 0.30 in `step` mm,
     engraved value labels, the design value boxed. Cut it first with a scrap of the same MDF."""
@@ -137,13 +147,15 @@ def make_coupon(path: Path, center: float = T, steps: int = 13, step: float = 0.
     vals = [round(center - step * (steps // 2) + step * i, 2) for i in range(steps)]
     pitch, cw = 6.5, 46.0
     ch = pitch * len(vals) + 6
-    msp.add_lwpolyline(rect(0, 0, cw, ch), close=True, dxfattribs={"layer": "CUT"})
+    m = MARGIN
+    msp.add_lwpolyline(rect(m, m, m + cw, m + ch), close=True, dxfattribs={"layer": "CUT"})
     for i, v in enumerate(vals):
-        cy = ch - 3 - pitch * (i + 0.5)
-        msp.add_lwpolyline(rect(26, cy - v / 2, 40, cy + v / 2), close=True, dxfattribs={"layer": "CUT"})
-        emit_engrave(msp, text_poly(f"{v:.2f}", 2.6, 6, cy - 1.3))
+        cy = m + ch - 3 - pitch * (i + 0.5)
+        msp.add_lwpolyline(rect(m + 26, cy - v / 2, m + 40, cy + v / 2), close=True, dxfattribs={"layer": "CUT"})
+        emit_engrave(msp, text_poly(f"{v:.2f}", 2.6, m + 6, cy - 1.3))
         if abs(v - center) < 1e-9:
-            emit_engrave(msp, stroke(rect(3, cy - 3.0, 43, cy + 3.0), closed=True))
+            emit_engrave(msp, stroke(rect(m + 3, cy - 3.0, m + 43, cy + 3.0), closed=True))
+    _refuse({Path(path).name: check_doc(doc, SHEET)})
     doc.saveas(path)
 
 
@@ -195,6 +207,14 @@ class _Placement(NamedTuple):
     y: float
 
 
+class _Sheet(NamedTuple):
+    path: Path
+    doc: Drawing
+    engraved: list[BaseGeometry]
+    outlines: list[Polygon]
+    spots: list[_Placement]
+
+
 @overload
 def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: int = 2, stem: str = "folha",
                    max_sheets: int = 12, gap: float = 4.0, label: bool = True, dry: Literal[False] = False,
@@ -215,7 +235,8 @@ def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: 
     raster_art=True: previews still show the art, but the DXF is CUT only and the engraving goes to
     NN_stem_K_raster.png (whole sheet, 254 dpi) plus NN_stem_K_k40.svg (engrave + cut registered).
     Parts named in `blank` get no id label, and their sheet gets no FOLHA label (visible art faces).
-    Raises ValueError if parts do not fit `max_sheets`; dry=True only returns the number of sheets used (no files)."""
+    Every sheet passes `dxf_preflight.check_doc` before the first file is written.
+    Raises ValueError if parts do not fit `max_sheets` or a sheet fails the pre-flight; dry=True only returns the number of sheets used (no files)."""
     import rectpack
     out_dir = Path(out_dir)
     S = 10
@@ -256,61 +277,72 @@ def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: 
         placed.setdefault(b, []).append(_Placement(it, rot, MARGIN + x / S, MARGIN + y / S))
     if dry:
         return len(placed)
-    out_dir.mkdir(exist_ok=True)
-    index: dict[str, list[str]] = {}
+
+    sheets: list[_Sheet] = []
     for n, b in enumerate(sorted(placed), first_index):
         path = out_dir / f"{n:02d}_{stem}_{n - first_index + 1}.dxf"
         doc = new_doc()
         msp = doc.modelspace()
         ref_outline(msp)
         engraved: list[BaseGeometry] = []
-        outlines: list[Polygon] = []
 
         def engrave(g: BaseGeometry | None) -> None:
             if g is not None:
                 engraved.append(g)
                 emit_engrave(msp, g)
 
-        def xf(g: BaseGeometry, rot: bool, px: float, py: float, h: float) -> BaseGeometry:
-            if rot:
-                g = affinity.rotate(g, 90, origin=(0, 0))
-            return affinity.translate(g, px + (h if rot else 0), py)
-
-        def cut(it: _Item, rot: bool, px: float, py: float) -> None:
-            for g in flat([xf(it["poly"], rot, px, py, it["h"])]):
-                outlines.append(g)
-                for rg in [g.exterior, *g.interiors]:
-                    msp.add_lwpolyline(list(rg.coords)[:-1], close=True, dxfattribs={"layer": "CUT"})
-            for line in it["lines"]:
-                placed_line = cast(LineString, xf(line, rot, px, py, it["h"]))
-                msp.add_lwpolyline(list(placed_line.coords), dxfattribs={"layer": "CUT"})
-
-        for it, rot, px, py in placed[b]:
-            cut(it, rot, px, py)
+        outlines: list[Polygon] = []
+        for spot in placed[b]:
+            outlines += _cut(msp, spot)
+            it = spot.item
             if it["art"] is not None:
-                engrave(xf(it["art"], rot, px, py, it["h"]))
+                engrave(_put(it["art"], spot))
             if label and it["name"] not in blank:
                 lab = place_label(it["poly"], it["name"], avoid=it["art"])
                 if lab is not None:
-                    engrave(xf(lab, rot, px, py, it["h"]))
-        if sheet_label and not any(it["name"] in blank for it, *_ in placed[b]):
-            engrave(_sheet_label([xf(it["poly"], rot, px, py, it["h"]) for it, rot, px, py in placed[b]],
+                    engrave(_put(lab, spot))
+        if sheet_label and not any(spot.item["name"] in blank for spot in placed[b]):
+            engrave(_sheet_label([_put(spot.item["poly"], spot) for spot in placed[b]],
                                  f"FOLHA {n - first_index + 1}/{len(placed)}" + (f" {caption}" if caption else ""),
                                  engraved=list(engraved)))
+        sheets.append(_Sheet(path, doc, engraved, outlines, placed[b]))
+
+    _refuse({sheet.path.name: check_doc(sheet.doc, SHEET) for sheet in sheets})
+    out_dir.mkdir(exist_ok=True)
+    index: dict[str, list[str]] = {}
+    for path, doc, engraved, outlines, spots in sheets:
         doc.saveas(path)
         render_dxf(path, out_dir / "previews")
         if raster_art and engraved:
             art_all = unary_union(engraved)
+            msp = doc.modelspace()
             msp.delete_all_entities()
             ref_outline(msp)
-            outlines.clear()
-            for placement in placed[b]:
-                cut(*placement)
+            for spot in spots:
+                _cut(msp, spot)
             doc.saveas(path)
             raster(art_all, box(0, 0, SHEET_W, SHEET_H), path.with_name(path.stem + "_raster.png"))
             write_k40_svg(path.with_name(path.stem + "_k40.svg"), art_all, outlines)
-        index[path.name] = [it["name"] for it, *_ in placed[b]]
+        index[path.name] = [spot.item["name"] for spot in spots]
     return index
+
+
+def _put(g: BaseGeometry, spot: _Placement) -> BaseGeometry:
+    """Geometry from a part's own frame to its place on the sheet."""
+    if spot.rot:
+        g = affinity.rotate(g, 90, origin=(0, 0))
+    return affinity.translate(g, spot.x + (spot.item["h"] if spot.rot else 0), spot.y)
+
+
+def _cut(msp: Modelspace, spot: _Placement) -> list[Polygon]:
+    """Draw a placed part on CUT (outline, holes, extra lines); returns its placed polygons."""
+    outlines = flat([_put(spot.item["poly"], spot)])
+    for g in outlines:
+        for rg in [g.exterior, *g.interiors]:
+            msp.add_lwpolyline(list(rg.coords)[:-1], close=True, dxfattribs={"layer": "CUT"})
+    for line in spot.item["lines"]:
+        msp.add_lwpolyline(list(cast(LineString, _put(line, spot)).coords), dxfattribs={"layer": "CUT"})
+    return outlines
 
 
 def _sheet_label(polys: Sequence[BaseGeometry], text: str, engraved: Sequence[BaseGeometry] = ()) -> BaseGeometry | None:

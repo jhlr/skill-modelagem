@@ -1,4 +1,4 @@
-"""Self-test of the skill: the two examples run clean, and every check complains about a broken input.
+"""Self-test of the skill: the examples run clean, and every check complains about a broken input.
 
     ~/.venvs/laser/bin/python -B autoteste.py
 
@@ -15,10 +15,13 @@ from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from ezdxf.document import Drawing
+from ezdxf.layouts.layout import Modelspace
 from shapely.affinity import translate
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
+import dxf_preflight
 import exemplo_projeto as proj
 import exemplo_robo as robot
 import render3d
@@ -26,7 +29,7 @@ import stl_bbox
 from assembly3d import part
 from collide import Collider
 from joint_audit import Place
-from laserlib import nest_and_write
+from laserlib import SHEET, emit_engrave, make_coupon, nest_and_write, new_doc, rect
 from robot_parts import holes
 
 
@@ -108,6 +111,96 @@ def sheet_cases(workdir: Path) -> Iterator[Case]:
                "do not fit")
 
 
+def drawing(extra: Callable[[Modelspace], object] | None = None) -> Drawing:
+    """A sheet that passes the pre-flight (one part with a window and a filled square), plus the fault drawn by `extra`."""
+    doc = new_doc()
+    msp = doc.modelspace()
+    cut_path(msp, rect(20, 20, 80, 60))
+    cut_path(msp, rect(30, 24, 42, 26.4))                  # window 4 mm from the lower edge
+    emit_engrave(msp, box(50, 35, 60, 45))
+    if extra:
+        extra(msp)
+    return doc
+
+
+def cut_path(msp: Modelspace, points: list[tuple[float, float]], layer: str = "CUT", close: bool = True) -> None:
+    msp.add_lwpolyline(points, close=close, dxfattribs={"layer": layer})
+
+
+def segments(msp: Modelspace, points: list[tuple[float, float]]) -> None:
+    for a, b in zip(points, [*points[1:], points[0]]):
+        msp.add_line(a, b, dxfattribs={"layer": "CUT"})
+
+
+def each(*draw: Callable[[Modelspace], object]) -> Callable[[Modelspace], None]:
+    def run(msp: Modelspace) -> None:
+        for step in draw:
+            step(msp)
+    return run
+
+
+def preflight_cases(workdir: Path) -> Iterator[Case]:
+    def sheet(name: str, expect: str, extra: Callable[[Modelspace], object]) -> Case:
+        return Case(name, lambda: dxf_preflight.check_doc(drawing(extra), SHEET), expect)
+
+    engrave = {"layer": "ENGRAVE"}
+    yield sheet("line on ENGRAVE", "open geometry on ENGRAVE", lambda m: m.add_line((25, 50), (45, 50), dxfattribs=engrave))
+    yield sheet("outline left open on ENGRAVE", "open geometry on ENGRAVE",
+                lambda m: cut_path(m, rect(25, 45, 40, 55), "ENGRAVE", close=False))
+    yield sheet("outline without fill", "unfilled outline", lambda m: cut_path(m, rect(25, 45, 40, 55), "ENGRAVE"))
+    yield sheet("pattern fill", "pattern HATCH", lambda m: m.add_hatch(dxfattribs=engrave).set_pattern_fill("ANSI31"))
+    yield sheet("TEXT entity", "TEXT on ENGRAVE", lambda m: m.add_text("oi", dxfattribs=engrave))
+    yield sheet("extra layer", "only CUT and ENGRAVE", lambda m: m.add_line((25, 50), (45, 50), dxfattribs={"layer": "SCORE"}))
+    yield sheet("window drawn twice", "path cut twice", lambda m: cut_path(m, rect(30, 24, 42, 26.4)))
+    yield sheet("two parts sharing an edge", "path cut twice", lambda m: cut_path(m, rect(80, 20, 120, 60)))
+    yield sheet("circle drawn twice", "path cut twice",
+                lambda m: [m.add_circle((70, 50), 3, dxfattribs={"layer": "CUT"}) for _ in range(2)])
+    yield sheet("slit running back over itself", "runs over itself",
+                lambda m: cut_path(m, [(25, 50), (45, 50), (30, 50)], close=False))
+    yield sheet("part inside the margin", "outside the 280 x 200", lambda m: cut_path(m, rect(2, 100, 40, 130)))
+    yield sheet("part past the right edge", "outside the 280 x 200", lambda m: cut_path(m, rect(260, 100, 290, 130)))
+    yield sheet("engraving off the sheet", "on ENGRAVE: x", lambda m: emit_engrave(m, box(100, 197, 110, 205)))
+    yield sheet("window 3 mm from the edge", "from the edge of its part", lambda m: cut_path(m, rect(50, 23, 62, 25.4)))
+    yield sheet("window of loose segments near the edge", "from the edge of its part",
+                lambda m: segments(m, rect(50, 23, 62, 25.4)))
+    yield sheet("window near the edge of a segment-drawn part", "from the edge of its part",
+                each(lambda m: segments(m, rect(100, 20, 140, 60)), lambda m: segments(m, rect(137, 30, 139.4, 42))))
+
+    bad = box(0, 0, 60, 40).difference(box(10, 2, 22, 4.4))
+    yield Case("nest refuses a bad sheet and writes nothing",
+               lambda: refused_sheet(workdir / "bad-sheet", bad), "pre-flight failed")
+    file = workdir / "cli.dxf"
+    drawing(lambda m: cut_path(m, rect(2, 100, 40, 130))).saveas(file)
+    yield Case("command line exits 1", lambda: [f"exit {quietly(lambda: dxf_preflight.main([str(file)]))}"], "exit 1")
+
+
+def refused_sheet(out: Path, poly: BaseGeometry) -> list[str]:
+    found = raised(lambda: nest_and_write([("X", poly, [])], out), ValueError)
+    return [f"left files behind in {out}"] if out.exists() else found
+
+
+def quietly(action: Callable[[], object]) -> object:
+    with contextlib.redirect_stdout(io.StringIO()):
+        return action()
+
+
+def preflight_quiet(workdir: Path) -> list[str]:
+    """Good drawings the pre-flight must accept, so that it can be left on."""
+    coupon = workdir / "coupon.dxf"
+    make_coupon(coupon, center=2.6, step=0.1)
+    art = box(5, 5, 25, 15)
+    nest_and_write([("R", box(0, 0, 60, 40).difference(box(10, 3.95, 22, 6.35)), [], art)], workdir / "raster",
+                   raster_art=True)
+    good = {"clean sheet": dxf_preflight.check_doc(drawing(), SHEET),
+            "lines crossing and touching at a corner": dxf_preflight.check_doc(drawing(each(
+                lambda m: cut_path(m, [(90, 90), (110, 110)], close=False),
+                lambda m: cut_path(m, [(90, 110), (110, 90)], close=False),
+                lambda m: cut_path(m, rect(80, 60, 100, 80)))), SHEET),
+            "fit coupon": dxf_preflight.check_file(coupon, SHEET),
+            "raster sheet": dxf_preflight.check_file(workdir / "raster" / "02_folha_1.dxf", SHEET)}
+    return [f"{name}: expected no problem, got {found}" for name, found in good.items() if found]
+
+
 def robot_cases(workdir: Path) -> Iterator[Case]:
     yield Case("battery pushed onto the board", lambda: robot.check(robot.layout(battery_y=40.0, battery_z=6.0)),
                "occupy the same place")
@@ -169,13 +262,16 @@ def clean_runs(workdir: Path) -> list[str]:
     return failures
 
 
-SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, robot_cases, file_cases)
+SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, robot_cases, file_cases)
+QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet,)
 
 
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="autoteste-") as folder:
         workdir = Path(folder)
         failures = clean_runs(workdir)
+        for good_inputs in QUIET:
+            failures += good_inputs(workdir)
         total = 0
         for suite in SUITES:
             for case in suite(workdir):
