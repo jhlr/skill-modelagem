@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -20,12 +21,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from ezdxf.document import Drawing
 from ezdxf.layouts.layout import Modelspace
-from shapely.affinity import translate
+from shapely.affinity import rotate, translate
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 import assembly3d
 import caixa
+import converter
 import dxf_preflight
 import exemplo_projeto as proj
 import imprimir_gcode as gcode
@@ -448,10 +450,71 @@ def mesh_quiet(workdir: Path) -> list[str]:
     return [] if got == ([95.0, 0.0, 0.0], [100.0, 10.0, 3.0]) else [f"mesh placed at {got}"]
 
 
+def plate_stl(path: Path, poly: Polygon, thickness: float) -> Path:
+    path.write_bytes(converter.prism(poly, thickness))
+    return path
+
+
+def convert_cases(workdir: Path) -> Iterator[Case]:
+    wedge = workdir / "wedge.stl"
+    corners3 = ((0, 0, 0), (20, 0, 0), (0, 20, 0), (0, 0, 20))
+    wedge.write_text("solid w\n" + "".join(
+        "facet normal 0 0 0\nouter loop\n" + "".join("vertex %d %d %d\n" % corners3[i] for i in face)
+        + "endloop\nendfacet\n" for face in ((0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3))) + "endsolid w\n")
+    plate = Polygon(rect(0, 0, 60, 40))
+    out = workdir / "converted"
+
+    def refused(stl: Path) -> list[str]:
+        return raised(lambda: quietly(lambda: converter.to_mdf(stl, out)), ValueError)
+
+    yield Case("3D shape to MDF", lambda: refused(wedge), "sem conversao automatica")
+    yield Case("odd thickness to MDF", lambda: refused(plate_stl(workdir / "odd.stl", plate, 5.8)), "chapas de")
+    near = cut(plate, box(1, 10, 3.4, 22))
+    yield Case("window at the edge to MDF", lambda: refused(plate_stl(workdir / "near.stl", near, 2.3)), "pre-flight")
+
+    def advice(stl: Path, **needs: bool) -> list[str]:
+        return [f"{a.process}: {r}" for a in converter.recommend(stl, **needs) for r in a.reasons]
+
+    flat = plate_stl(workdir / "flat.stl", plate, 2.3)
+    yield Case("flexible plate", lambda: advice(flat, flexible=True), "impressao: precisa dobrar")
+    huge = plate_stl(workdir / "huge-plate.stl", Polygon(rect(0, 0, 400, 300)), 2.3)
+    yield Case("plate bigger than sheet and bed", lambda: advice(huge), "nenhum")
+    yield Case("3D shape advice", lambda: advice(wedge), "impressao: forma 3D")
+    open_path = workdir / "open.dxf"
+    drawing(lambda msp: cut_path(msp, [(10, 10), (40, 10), (40, 30)], close=False)).saveas(open_path)
+    yield Case("open path to STL", lambda: raised(lambda: converter.to_stl(open_path, out), ValueError), "open path")
+
+
+def convert_quiet(workdir: Path) -> list[str]:
+    """Box sheet -> STL parts (closed meshes, press-fit windows) -> sheets again with the same outlines."""
+    made = caixa.build(caixa.BoxSpec(80, 60, 40))
+    quietly(lambda: caixa.write(made, workdir / "round"))
+    stls = converter.to_stl(workdir / "round" / "01_caixa_1.dxf", workdir / "round-stl", t=2.3, clearance=0.05)
+    found: list[str] = []
+    for stl in stls:
+        points = stl_bbox.vertices(stl.read_bytes())
+        edges = Counter((points[i + k], points[i + (k + 1) % 3]) for i in range(0, len(points), 3) for k in range(3))
+        if any(count != 1 or edges[b, a] != 1 for (a, b), count in edges.items()):
+            found.append(f"{stl.name}: mesh is not closed")
+        plates = converter.plate_pieces(stl)
+        if plates is None:
+            found.append(f"{stl.name}: not read back as a plate")
+            continue
+        (before,) = plates
+        quietly(lambda: converter.to_mdf(stl, workdir / f"back-{stl.stem}"))
+        (after,) = converter.drawing_pieces(workdir / f"back-{stl.stem}" / "01_convertido_1.dxf")
+        turned = rotate(after.outline, -90, origin=(0, 0))
+        turned = translate(turned, -turned.bounds[0], -turned.bounds[1])
+        if min(before.outline.symmetric_difference(g).area for g in (after.outline, turned)) > 1.0:
+            found.append(f"{stl.name}: outline changed on the way back")
+    return found
+
+
 SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, print_cases,
                                                     fit_cases, robot_cases, file_cases,
-                                                    box_cases, mesh_cases)
-QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet)
+                                                    box_cases, mesh_cases,
+                                                    convert_cases)
+QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet)
 
 
 def main() -> int:

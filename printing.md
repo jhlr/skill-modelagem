@@ -1,5 +1,15 @@
 # 3D printing
 
+## MDF or print (`converter.py`)
+- `converter.py recomendar part.stl|sheet.dxf [--flexivel] [--atrito]`: process per part with the reason (shape, thickness,
+  sheet 280 x 200, bed 220 x 220 x 270, flex, friction, thin walls). Ask the user what flexes or slides; the file can't tell.
+- `converter.py para-stl sheet.dxf outdir [--t 2.4] [--folga 0.1]`: extrudes the CUT polygons, one STL per different part;
+  windows become `t + 2 x folga`. Engraving is dropped. The clearance is a starting point: test one joint first.
+- `converter.py para-mdf part.stl outdir [--t 2.3]`: only a flat plate of constant thickness, 1 to 4 sheets thick (stacked
+  layers still need alignment pins). **Any other shape has no automatic conversion**: redesign it as plates (`caixa.py`,
+  `joinery`) and say so; never present a guess as a conversion.
+- Both directions change the design (strength, thickness, fit): show the recommendation and confirm before delivering.
+
 ## 3D printing (STL)
 Learned on small robot wheels (2026-11-29/30); nothing from that job had been printed at that date.
 1. **Finding models**: MakerWorld, Thingiverse, Printables. MakerWorld downloads need the user's login (Claude in Chrome, their profile); Thingiverse offers "Download as a guest"; direct `curl` gets 403 and Printables shows a bot check: never bypass. Downloads need the user's yes; reject non-essential cookies. A built-in browser download can land late: check `~/Downloads` again before calling it failed.

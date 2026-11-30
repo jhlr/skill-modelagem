@@ -18,6 +18,7 @@ area**, and only the areas the job touches.
 | a new object (nothing designed yet) | `intake.md`, before any geometry |
 | MDF or acrylic, DXF, art, engraving, delivery of sheets | `laser.md` |
 | any joint between parts | `joints.md` |
+| turning a printed part into MDF or the reverse, or choosing between them | `laser.md`, `printing.md` (section "MDF or print") |
 | STL, finding models, slicing, sending G-code to the printer | `printing.md` |
 | a robot, bought parts, their sizes | `robots.md` |
 | a 3D assembly view | `viewer.md` |
@@ -30,6 +31,7 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 |---|---|
 | `laserlib.py` | DXF drawing, text and art, raster engraving, fit (`widen_windows`, `make_coupon`), nesting (`nest_and_write`), previews (`render_dxf`) |
 | `dxf_preflight.py <dxf\|folder> [--margem 5]` | final check of the DXF as the laser sees it (see Checks); `nest_and_write` runs it before writing |
+| `converter.py recomendar\|para-stl\|para-mdf` | which process each part should use and why; DXF -> STL parts; flat-plate STL -> DXF |
 | `joint_audit.py` | `audit(...)`: every tab against its window, empty windows, interference (flat base + standing parts) |
 | `joinery.py` | a joint declared once cuts the window and adds the tab (`cut_joints`, `joint_problems`, `solids`); for new designs |
 | `caixa.py <outdir> --largura --fundo --altura [--sem-tampa] [--texto]` | closed-window box from inner sizes: checks, DXF, previews, viewer |
