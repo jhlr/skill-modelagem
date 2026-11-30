@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{--bg:#f4f1ec;--fg:#222;--card:#fff;--line:#ddd;--mut:#666}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1d1f;--fg:#eee;--card:#2a2a2d;--line:#444;--mut:#aaa}}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;height:100vh}
+#view{flex:1;position:relative;min-width:0}canvas{display:block}
+#bar{position:absolute;left:12px;top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#bar label{display:flex;gap:6px;align-items:center}
+#side{width:380px;max-width:42vw;overflow:auto;border-left:1px solid var(--line);background:var(--card);padding:10px}
+.row{display:flex;gap:8px;padding:7px 6px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.row:hover,.row.on{border-color:var(--line);background:var(--bg)}
+.n{min-width:26px;height:26px;border-radius:13px;color:#fff;font-weight:700;display:grid;place-items:center;font-size:13px;flex:none}
+.t{font-weight:600}.d{color:var(--mut);font-size:12.5px}.tag{font-size:11px;padding:1px 6px;border-radius:8px;margin-left:6px;color:#fff}
+.sem{background:#c62828}.solto{background:#8d6e00}.ok{background:#2e7d32}.estudo{background:#455a64}
+@media(max-width:700px){body{flex-direction:column}#side{width:100%;max-width:none;height:45vh;border-left:0;border-top:1px solid var(--line)}}
+</style></head><body>
+<div id="view"><div id="bar">
+<label><input type="checkbox" id="roof"> <span id="hidelab">Tampa</span></label>
+<label><input type="checkbox" id="lab" checked> Números</label>
+<label><input type="checkbox" id="mat"> Cor por material</label>
+<span id="key" hidden></span>
+<label>Explodir <input type="range" id="ex" min="0" max="100" value="0"></label>
+</div></div>
+<div id="side"><div style="font-weight:700;margin:4px 6px 8px">Peças (clique para destacar)</div><div id="list"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const D=__DATA__;
+const MAT={mdf:{nome:'MDF',cor:'#c89a64',edge:0x3a2a15,opacity:1},acrylic:{nome:'acrílico',cor:'#7fd3ff',edge:0x2b5566,opacity:.45,shine:90},
+ printed:{nome:'impresso 3D',cor:'#e8622c',edge:0x222222,opacity:1,shine:30},bought:{nome:'comprado',cor:'#7a808a',edge:0x222222,opacity:1,shine:80}};
+const view=document.getElementById('view');
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(35,1,1,3000);cam.up.set(0,0,1);cam.position.set(...D.cam.pos);
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});view.appendChild(ren.domElement);
+const ctl=new THREE.OrbitControls(cam,ren.domElement);ctl.target.set(...D.cam.target);ctl.update();
+scene.add(new THREE.HemisphereLight(0xffffff,0x887766,0.95));
+const dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(300,-400,600);scene.add(dl);
+const groups=[];
+function sprite(t,c){const k=document.createElement('canvas');k.width=k.height=64;const x=k.getContext('2d');
+x.fillStyle=c;x.beginPath();x.arc(32,32,30,0,7);x.fill();x.fillStyle='#fff';x.font='bold 34px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,32,34);
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(k),depthTest:false}));s.scale.set(14,14,1);s.renderOrder=9;return s}
+D.inst.forEach(p=>{
+ const g=new THREE.Group();
+ const mats=[];
+ p.shape.forEach(s=>{
+  const sh=new THREE.Shape(s.ext.map(a=>new THREE.Vector2(a[0],a[1])));
+  s.holes.forEach(h=>sh.holes.push(new THREE.Path(h.map(a=>new THREE.Vector2(a[0],a[1])))));
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:p.t,bevelEnabled:false});
+  const look=MAT[p.material],opt={color:p.color,side:THREE.DoubleSide};
+  const mat=look.shine?new THREE.MeshPhongMaterial({...opt,shininess:look.shine,specular:0x555555}):new THREE.MeshLambertMaterial(opt);mats.push(mat);
+  const m=new THREE.Mesh(geo,mat);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,30),new THREE.LineBasicMaterial({color:look.edge}));
+  (p.noedge?[m]:[m,e]).forEach(o=>{o.matrixAutoUpdate=false;o.matrix.makeBasis(new THREE.Vector3(...p.u),new THREE.Vector3(...p.v),new THREE.Vector3(...p.n));o.matrix.setPosition(...p.o);g.add(o)});
+ });
+ const bb=new THREE.Box3().setFromObject(g),c=bb.getCenter(new THREE.Vector3());
+ const sp=sprite(p.num,p.color==='#d94a4a'?'#c62828':'#222');sp.position.copy(c);sp.position.z=bb.max.z+8;if(!p.noedge&&p.badge!==false)g.add(sp);
+ g.userData={p,mats,sp,base:new THREE.Vector3(),ex:new THREE.Vector3(...p.ex)};
+ scene.add(g);groups.push(g);
+});
+const roofOn=document.getElementById('roof');roofOn.checked=!!D.hideOn;document.getElementById('hidelab').textContent=D.hideLabel||'Tampa';const _u=0,labOn=document.getElementById('lab'),ex=document.getElementById('ex'),matOn=document.getElementById('mat'),key=document.getElementById('key');
+key.innerHTML=Object.keys(MAT).filter(m=>D.inst.some(p=>p.material===m)).map(m=>`<span class="tag" style="background:${MAT[m].cor};color:#111">${MAT[m].nome}</span>`).join('');
+let sel=null;
+function refresh(){
+ const k=ex.value/100;
+ groups.forEach(g=>{const u=g.userData;g.position.copy(u.ex).multiplyScalar(k);
+  const isRoof=(D.hide||[]).includes(u.p.num);g.visible=!isRoof||roofOn.checked;u.sp.visible=labOn.checked;
+  const look=MAT[u.p.material],dim=sel!==null&&u.p.num!==sel;
+  u.mats.forEach(m=>{m.opacity=dim?0.12:look.opacity;m.transparent=m.opacity<1;m.color.set(matOn.checked&&!u.p.noedge?look.cor:u.p.color);m.emissive.setHex(sel===u.p.num?0x553300:0)});});
+ key.hidden=!matOn.checked;
+}
+[roofOn,labOn,matOn,ex].forEach(e=>e.oninput=refresh);
+const list=document.getElementById('list');
+D.legend.forEach(r=>{const el=document.createElement('div');el.className='row';
+ const col=r[5]==='sem'?'#c62828':'#222';
+ el.innerHTML=`<div class="n" style="background:${col}">${r[0]}</div><div><div class="t">${r[1]} <span style="color:var(--mut);font-weight:400">· ${typeof r[2]==='number'?'chapa '+r[2]:r[2]}</span><span class="tag ${r[5]}">${{ok:'encaixa',solto:'solto/apoiado',sem:'sem encaixe',estudo:'não verificado'}[r[5]]}</span></div><div class="d"><b>Onde:</b> ${r[3]}<br><b>Como:</b> ${r[4]}</div></div>`;
+ el.onclick=()=>{sel=sel===r[0]?null:r[0];document.querySelectorAll('.row').forEach(x=>x.classList.remove('on'));if(sel!==null){el.classList.add('on');if((D.hide||[]).includes(r[0])){roofOn.checked=true}}refresh()};
+ list.appendChild(el)});
+function size(){const w=view.clientWidth,h=view.clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();refresh();
+(function loop(){requestAnimationFrame(loop);ctl.update();ren.render(scene,cam)})();
+window.__scene={cam,ctl,roofOn,matOn,ex,refresh};
+</script></body></html>

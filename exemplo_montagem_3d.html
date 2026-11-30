@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exemplo</title>
+<style>
+:root{--bg:#f4f1ec;--fg:#222;--card:#fff;--line:#ddd;--mut:#666}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1d1f;--fg:#eee;--card:#2a2a2d;--line:#444;--mut:#aaa}}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;height:100vh}
+#view{flex:1;position:relative;min-width:0}canvas{display:block}
+#bar{position:absolute;left:12px;top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#bar label{display:flex;gap:6px;align-items:center}
+#side{width:380px;max-width:42vw;overflow:auto;border-left:1px solid var(--line);background:var(--card);padding:10px}
+.row{display:flex;gap:8px;padding:7px 6px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.row:hover,.row.on{border-color:var(--line);background:var(--bg)}
+.n{min-width:26px;height:26px;border-radius:13px;color:#fff;font-weight:700;display:grid;place-items:center;font-size:13px;flex:none}
+.t{font-weight:600}.d{color:var(--mut);font-size:12.5px}.tag{font-size:11px;padding:1px 6px;border-radius:8px;margin-left:6px;color:#fff}
+.sem{background:#c62828}.solto{background:#8d6e00}.ok{background:#2e7d32}.estudo{background:#455a64}
+@media(max-width:700px){body{flex-direction:column}#side{width:100%;max-width:none;height:45vh;border-left:0;border-top:1px solid var(--line)}}
+</style></head><body>
+<div id="view"><div id="bar">
+<label><input type="checkbox" id="roof"> <span id="hidelab">Tampa</span></label>
+<label><input type="checkbox" id="lab" checked> Números</label>
+<label><input type="checkbox" id="mat"> Cor por material</label>
+<span id="key" hidden></span>
+<label>Explodir <input type="range" id="ex" min="0" max="100" value="0"></label>
+</div></div>
+<div id="side"><div style="font-weight:700;margin:4px 6px 8px">Peças (clique para destacar)</div><div id="list"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const D={"inst": [{"num": 1, "label": "base", "shape": [{"ext": [[0.0, 0.0], [0.0, 60.0], [100.0, 60.0], [100.0, 0.0]], "holes": [[[51.2, 24.0], [51.2, 35.0], [48.8, 35.0], [48.8, 24.0]], [[19.0, 39.95], [31.0, 39.95], [31.0, 42.35], [19.0, 42.35]], [[69.0, 39.95], [81.0, 39.95], [81.0, 42.35], [69.0, 42.35]]]}], "o": [0, 0, -2.3], "u": [1, 0, 0], "v": [0, 1, 0], "n": [0, 0, 1], "color": "#c99a63", "ex": [0, 0, -20], "t": 2.3, "noedge": false, "badge": true, "material": "mdf"}, {"num": 2, "label": "parede", "shape": [{"ext": [[9.0, -2.3], [9.0, 0.0], [0.0, 0.0], [0.0, 40.0], [80.0, 40.0], [80.0, 0.0], [71.0, 0.0], [71.0, -2.3], [59.0, -2.3], [59.0, 0.0], [21.0, 0.0], [21.0, -2.3]], "holes": [[[41.2, 15.0], [38.8, 15.0], [38.8, 5.0], [41.2, 5.0]]]}], "o": [10.0, 40.0, 0], "u": [1, 0, 0], "v": [0, 0, 1], "n": [0, 1, 0], "color": "#c99a63", "ex": [0, 20, 0], "t": 2.3, "noedge": false, "badge": true, "material": "mdf"}, {"num": 3, "label": "mao francesa", "shape": [{"ext": [[13.0, -2.3], [5.0, -2.3], [5.0, 0.0], [0.0, 0.0], [0.0, 5.0], [-2.3, 5.0], [-2.3, 15.0], [0.0, 15.0], [0.0, 20.0], [18.0, 0.0], [13.0, 0.0]], "holes": []}], "o": [48.85, 40.0, 0], "u": [0, -1, 0], "v": [0, 0, 1], "n": [1, 0, 0], "color": "#b5844f", "ex": [0, -20, 0], "t": 2.3, "noedge": false, "badge": true, "material": "mdf"}, {"num": 2, "label": "parede", "shape": [{"ext": [[23.92, 34.0], [23.92, 32.77], [21.29, 32.77], [21.29, 31.64], [23.78, 31.64], [23.78, 30.48], [21.29, 30.48], [21.29, 29.24], [24.08, 29.24], [24.08, 28.0], [19.89, 28.0], [19.89, 34.0]], "holes": []}, {"ext": [[26.08, 28.0], [24.35, 28.0], [26.45, 31.17], [24.52, 34.0], [26.26, 34.0], [27.38, 32.14], [28.48, 34.0], [30.17, 34.0], [28.27, 31.17], [30.44, 28.0], [28.65, 28.0], [27.34, 30.12]], "holes": []}, {"ext": [[35.03, 34.0], [35.03, 32.77], [32.39, 32.77], [32.39, 31.64], [34.88, 31.64], [34.88, 30.48], [32.39, 30.48], [32.39, 29.24], [35.18, 29.24], [35.18, 28.0], [30.99, 28.0], [30.99, 34.0]], "holes": []}, {"ext": [[41.59, 32.25], [40.03, 28.0], [39.01, 28.0], [37.49, 32.25], [37.47, 32.25], [37.5, 28.0], [36.14, 28.0], [36.14, 34.0], [38.2, 34.0], [39.56, 30.15], [39.59, 30.15], [40.9, 34.0], [42.99, 34.0], [42.99, 28.0], [41.58, 28.0], [41.61, 32.25]], "holes": []}, {"ext": [[48.67, 31.46], [48.59, 31.27], [48.48, 31.1], [48.22, 30.8], [48.06, 30.69], [47.89, 30.58], [47.51, 30.42], [47.3, 30.36], [47.08, 30.32], [46.63, 30.27], [46.4, 30.26], [45.68, 30.26], [45.68, 28.0], [44.23, 28.0], [44.23, 34.0], [46.43, 34.0], [46.67, 33.99], [47.13, 33.94], [47.35, 33.9], [47.56, 33.85], [47.93, 33.69], [48.1, 33.59], [48.25, 33.47], [48.5, 33.19], [48.6, 33.02], [48.68, 32.84], [48.77, 32.4], [48.78, 32.15], [48.77, 31.9]], "holes": [[[47.28, 32.42], [47.25, 32.49], [47.15, 32.61], [47.02, 32.7], [46.86, 32.77], [46.69, 32.81], [46.51, 32.82], [46.32, 32.83], [45.68, 32.83], [45.68, 31.42], [46.29, 31.42], [46.49, 31.42], [46.68, 31.45], [46.86, 31.5], [47.01, 31.57], [47.15, 31.67], [47.25, 31.79], [47.28, 31.87], [47.33, 32.04], [47.33, 32.14], [47.33, 32.25]]]}, {"ext": [[49.65, 34.0], [51.11, 34.0], [51.11, 29.26], [53.43, 29.26], [53.43, 28.0], [49.65, 28.0]], "holes": []}, {"ext": [[60.1, 30.68], [59.97, 30.03], [59.86, 29.72], [59.73, 29.44], [59.39, 28.94], [59.18, 28.72], [58.95, 28.52], [58.44, 28.19], [58.14, 28.07], [57.84, 27.97], [57.19, 27.85], [56.84, 27.84], [56.49, 27.85], [55.84, 27.97], [55.54, 28.07], [55.25, 28.19], [54.73, 28.52], [54.5, 28.72], [54.3, 28.94], [53.96, 29.44], [53.82, 29.72], [53.71, 30.03], [53.59, 30.68], [53.58, 31.03], [53.59, 31.38], [53.71, 32.03], [53.82, 32.33], [53.96, 32.61], [54.3, 33.1], [54.5, 33.31], [54.73, 33.51], [55.25, 33.82], [55.54, 33.94], [55.84, 34.04], [56.49, 34.15], [56.84, 34.16], [57.19, 34.15], [57.84, 34.04], [58.14, 33.94], [58.44, 33.82], [58.95, 33.51], [59.18, 33.31], [59.39, 33.1], [59.73, 32.61], [59.86, 32.33], [59.97, 32.03], [60.1, 31.38], [60.11, 31.03]], "holes": [[[58.55, 31.22], [58.49, 31.58], [58.43, 31.75], [58.36, 31.92], [58.19, 32.21], [58.08, 32.33], [57.96, 32.45], [57.69, 32.64], [57.54, 32.72], [57.38, 32.78], [57.03, 32.85], [56.84, 32.86], [56.65, 32.85], [56.31, 32.78], [56.14, 32.72], [55.99, 32.64], [55.72, 32.45], [55.6, 32.33], [55.49, 32.21], [55.32, 31.92], [55.25, 31.75], [55.2, 31.58], [55.14, 31.22], [55.13, 31.03], [55.14, 30.83], [55.2, 30.45], [55.25, 30.27], [55.32, 30.11], [55.5, 29.81], [55.61, 29.69], [55.72, 29.57], [55.99, 29.38], [56.14, 29.3], [56.31, 29.24], [56.65, 29.17], [56.84, 29.16], [57.03, 29.17], [57.37, 29.24], [57.54, 29.3], [57.69, 29.38], [57.96, 29.57], [58.08, 29.69], [58.18, 29.81], [58.36, 30.11], [58.43, 30.27], [58.49, 30.45], [58.55, 30.83], [58.56, 31.03]]]}], "o": [10.0, 39.75, 0], "u": [1, 0, 0], "v": [0, 0, 1], "n": [0, 1, 0], "color": "#3b2a18", "ex": [0, 20, 0], "t": 0.3, "noedge": true, "badge": true, "material": "mdf"}], "legend": [[1, "base", "01", "mesa", "recebe as abas", "ok"], [2, "parede", "01", "atras", "abas para baixo", "ok"], [3, "mao francesa", "01", "meio", "desce na fenda e desliza para a parede", "ok"]], "cam": {"pos": [190, -90, 120], "target": [50.0, 30.0, 10]}, "hide": [], "hideLabel": "Tampa", "hideOn": true};
+const MAT={mdf:{nome:'MDF',cor:'#c89a64',edge:0x3a2a15,opacity:1},acrylic:{nome:'acrílico',cor:'#7fd3ff',edge:0x2b5566,opacity:.45,shine:90},
+ printed:{nome:'impresso 3D',cor:'#e8622c',edge:0x222222,opacity:1,shine:30},bought:{nome:'comprado',cor:'#7a808a',edge:0x222222,opacity:1,shine:80}};
+const view=document.getElementById('view');
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(35,1,1,3000);cam.up.set(0,0,1);cam.position.set(...D.cam.pos);
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});view.appendChild(ren.domElement);
+const ctl=new THREE.OrbitControls(cam,ren.domElement);ctl.target.set(...D.cam.target);ctl.update();
+scene.add(new THREE.HemisphereLight(0xffffff,0x887766,0.95));
+const dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(300,-400,600);scene.add(dl);
+const groups=[];
+function sprite(t,c){const k=document.createElement('canvas');k.width=k.height=64;const x=k.getContext('2d');
+x.fillStyle=c;x.beginPath();x.arc(32,32,30,0,7);x.fill();x.fillStyle='#fff';x.font='bold 34px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,32,34);
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(k),depthTest:false}));s.scale.set(14,14,1);s.renderOrder=9;return s}
+D.inst.forEach(p=>{
+ const g=new THREE.Group();
+ const mats=[];
+ p.shape.forEach(s=>{
+  const sh=new THREE.Shape(s.ext.map(a=>new THREE.Vector2(a[0],a[1])));
+  s.holes.forEach(h=>sh.holes.push(new THREE.Path(h.map(a=>new THREE.Vector2(a[0],a[1])))));
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:p.t,bevelEnabled:false});
+  const look=MAT[p.material],opt={color:p.color,side:THREE.DoubleSide};
+  const mat=look.shine?new THREE.MeshPhongMaterial({...opt,shininess:look.shine,specular:0x555555}):new THREE.MeshLambertMaterial(opt);mats.push(mat);
+  const m=new THREE.Mesh(geo,mat);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,30),new THREE.LineBasicMaterial({color:look.edge}));
+  (p.noedge?[m]:[m,e]).forEach(o=>{o.matrixAutoUpdate=false;o.matrix.makeBasis(new THREE.Vector3(...p.u),new THREE.Vector3(...p.v),new THREE.Vector3(...p.n));o.matrix.setPosition(...p.o);g.add(o)});
+ });
+ const bb=new THREE.Box3().setFromObject(g),c=bb.getCenter(new THREE.Vector3());
+ const sp=sprite(p.num,p.color==='#d94a4a'?'#c62828':'#222');sp.position.copy(c);sp.position.z=bb.max.z+8;if(!p.noedge&&p.badge!==false)g.add(sp);
+ g.userData={p,mats,sp,base:new THREE.Vector3(),ex:new THREE.Vector3(...p.ex)};
+ scene.add(g);groups.push(g);
+});
+const roofOn=document.getElementById('roof');roofOn.checked=!!D.hideOn;document.getElementById('hidelab').textContent=D.hideLabel||'Tampa';const _u=0,labOn=document.getElementById('lab'),ex=document.getElementById('ex'),matOn=document.getElementById('mat'),key=document.getElementById('key');
+key.innerHTML=Object.keys(MAT).filter(m=>D.inst.some(p=>p.material===m)).map(m=>`<span class="tag" style="background:${MAT[m].cor};color:#111">${MAT[m].nome}</span>`).join('');
+let sel=null;
+function refresh(){
+ const k=ex.value/100;
+ groups.forEach(g=>{const u=g.userData;g.position.copy(u.ex).multiplyScalar(k);
+  const isRoof=(D.hide||[]).includes(u.p.num);g.visible=!isRoof||roofOn.checked;u.sp.visible=labOn.checked;
+  const look=MAT[u.p.material],dim=sel!==null&&u.p.num!==sel;
+  u.mats.forEach(m=>{m.opacity=dim?0.12:look.opacity;m.transparent=m.opacity<1;m.color.set(matOn.checked&&!u.p.noedge?look.cor:u.p.color);m.emissive.setHex(sel===u.p.num?0x553300:0)});});
+ key.hidden=!matOn.checked;
+}
+[roofOn,labOn,matOn,ex].forEach(e=>e.oninput=refresh);
+const list=document.getElementById('list');
+D.legend.forEach(r=>{const el=document.createElement('div');el.className='row';
+ const col=r[5]==='sem'?'#c62828':'#222';
+ el.innerHTML=`<div class="n" style="background:${col}">${r[0]}</div><div><div class="t">${r[1]} <span style="color:var(--mut);font-weight:400">· ${typeof r[2]==='number'?'chapa '+r[2]:r[2]}</span><span class="tag ${r[5]}">${{ok:'encaixa',solto:'solto/apoiado',sem:'sem encaixe',estudo:'não verificado'}[r[5]]}</span></div><div class="d"><b>Onde:</b> ${r[3]}<br><b>Como:</b> ${r[4]}</div></div>`;
+ el.onclick=()=>{sel=sel===r[0]?null:r[0];document.querySelectorAll('.row').forEach(x=>x.classList.remove('on'));if(sel!==null){el.classList.add('on');if((D.hide||[]).includes(r[0])){roofOn.checked=true}}refresh()};
+ list.appendChild(el)});
+function size(){const w=view.clientWidth,h=view.clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();refresh();
+(function loop(){requestAnimationFrame(loop);ctl.update();ren.render(scene,cam)})();
+window.__scene={cam,ctl,roofOn,matOn,ex,refresh};
+</script></body></html>
