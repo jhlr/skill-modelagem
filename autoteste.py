@@ -6,7 +6,9 @@ A case passes only if its check reports the expected message; a check that stays
 else, fails the run (exit 1). Everything is written to a temporary folder. The printer is never touched.
 """
 import contextlib
+import datetime
 import io
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,7 @@ import dxf_preflight
 import exemplo_projeto as proj
 import imprimir_gcode as gcode
 import exemplo_robo as robot
+import fit_log
 import render3d
 import stl_bbox
 from assembly3d import part
@@ -303,6 +306,54 @@ def print_cases(workdir: Path) -> Iterator[Case]:
     yield Case("--forcar goes on to the port", lambda: run("--forcar"), "no-port")
 
 
+def fit_cases(workdir: Path) -> Iterator[Case]:
+    good = fit_log.Fit("2026-01-31", "laser", "MDF", "2.3", "Aba em janela", "2.4", "snug", "example, not a real result")
+    today = datetime.date(2026, 2, 1)
+
+    def bad(name: str, expect: str, **change: str) -> Case:
+        return Case(name, lambda: fit_log.problems(good._replace(**change), today), expect)
+
+    yield bad("date in the wrong format", "is not YYYY-MM-DD", date="31/01/2026")
+    yield bad("result from the future", "in the future", date="2026-02-02")
+    yield bad("unknown process", "is not one of laser, print", process="cnc")
+    yield bad("no material", "material is empty", material=" ")
+    yield bad("laser entry without thickness", "needs the sheet thickness", thickness_mm="")
+    yield bad("thickness that is not a number", "thickness 'fino'", thickness_mm="fino")
+    yield bad("no drawn value", "drawn value ''", drawn_mm="")
+    yield bad("joint that is not in the catalog", "is not in joints.md", joint="cola quente")
+    yield bad("vague result", "result 'ok' is not one of", result="ok")
+
+    log = workdir / "log.csv"
+    shutil.copy(fit_log.LOG, log)
+
+    def refused() -> list[str]:
+        before = log.read_text()
+        found = raised(lambda: fit_log.add(good._replace(result="ok"), log), ValueError)
+        return found if log.read_text() == before else ["a refused entry was written"]
+
+    yield Case("refused entry is not written", refused, "entry refused")
+
+    def damaged(name: str, text: str, expect: str) -> Case:
+        file = workdir / f"{name}.csv"
+        file.write_text(text)
+        return Case(name, lambda: raised(lambda: fit_log.read(file), ValueError), expect)
+
+    header = ",".join(fit_log.FIELDS) + "\n"
+    yield damaged("log with another header", "a,b\n", "first line must be")
+    yield damaged("log with a short row", header + "2026-01-31,laser\n", "columns instead of")
+    yield damaged("log with a bad row", header + ",".join(good._replace(result="ok", note="example")) + "\n", "line 2: result")
+
+
+def fit_quiet(workdir: Path) -> list[str]:
+    """The shipped log is valid, and a complete entry goes in and comes back."""
+    shipped = raised(lambda: fit_log.read(), ValueError)
+    log = workdir / "roundtrip.csv"
+    log.write_text(",".join(fit_log.FIELDS) + "\n")
+    entry = fit_log.Fit("2026-01-31", "print", "PLA", "", "Pressão", "0.05", "tight", 'example, with a comma and "quotes"')
+    fit_log.add(entry, log)
+    return shipped + ([] if fit_log.read(log) == [entry] else [f"entry changed on the way: {fit_log.read(log)}"])
+
+
 def print_quiet(workdir: Path) -> list[str]:
     lines = gcode_report(GOOD_GCODE)
     found = [line for line in lines if "FORA" in line or "DIFERENTE" in line or "aviso" in line]
@@ -328,8 +379,8 @@ def clean_runs(workdir: Path) -> list[str]:
 
 
 SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, print_cases,
-                                                    robot_cases, file_cases)
-QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet)
+                                                    fit_cases, robot_cases, file_cases)
+QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet)
 
 
 def main() -> int:

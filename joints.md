@@ -3,6 +3,10 @@
 The user's rules for laser parts: closed windows, no glue, nothing that flexes. Friction or a wedge holds the part; tape is the
 fallback. "Status" says what we really know. Never present an untested joint as working.
 
+**Real results live in the fit log** (`fit_log.csv`, through `fit_log.py`; names in bold below are the joint names it accepts).
+Before choosing a fit: `fit_log.py show --material ...`. After the user reports how a real cut or print came out: `fit_log.py add`,
+then update the "Status" here. An empty log means nothing was recorded, not that something failed or worked.
+
 ## Laser (MDF 2.3-2.4, acrylic 2.8)
 
 `T` = stock thickness, `WIN` = drawn window width (2.4 for 2.3 stock, via `widen_windows`).
@@ -32,7 +36,7 @@ fallback. "Status" says what we really know. Never present an untested joint as 
 2. `joint_audit.audit(...)` for a flat base with standing parts: each tab against its window, empty windows, interference.
    Other layouts: check tab by tab on the drawing and run `collide.Collider` on the 3D parts.
 3. Look at the sheet PNG and the 3D viewer.
-4. Fit too loose or tight: change in 0.05 mm steps after a real cut; the coupon only when the user asks.
+4. Fit too loose or tight: change in 0.05 mm steps after a real cut; the coupon only when the user asks. Log both results.
 
 ## 3D printing (FDM, PLA/PETG/TPU)
 

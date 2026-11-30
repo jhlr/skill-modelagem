@@ -16,6 +16,7 @@ After changing anything in this folder, run the self-test and the type check (be
 | `dxf_preflight.py <dxf\|folder> [--margem 5]` | final check of the DXF as the laser sees it (see Checks); `nest_and_write` runs it before writing |
 | `joint_audit.py` | `audit(...)`: every tab against its window, empty windows, interference (flat base + standing parts) |
 | `joints.md` | catalog of joint types (laser and printed), dimensions, what was really tested, what is banned |
+| `fit_log.py add\|show\|check` + `fit_log.csv` | real cut and print results, one row each; starts empty |
 | `collide.py` | `Collider`: 3D collision test between assembly parts (voxels) |
 | `assembly3d.py` + `assembly3d_template.html` | interactive 3D viewer, with materials |
 | `render3d.py viewer.html out.png [--explode N] [--zoom F] [--top] [--materials]` | PNG of a viewer, to look at it and send it |
@@ -112,6 +113,8 @@ Start from `exemplo_robo.py`.
 6. Leftover stock: pack only into the free rectangles the user measures or photographs and overlay the result on the photo (no shared helper yet).
 7. Deliver to `~/Desktop/Modelagem/<Project> DXF/` (numbered files, previews, generator). Before cutting, list: measured thickness, cut order (fit-critical sheet first), assembly order.
 8. Report what was verified (previews only, no real cut) and what is assumed (thickness, kerf). Never claim a fit before a real cut.
+9. When the user says how a real piece came out, record it (`fit_log.py add`) in their words, only the fields they gave; ask for
+   a missing one, never fill it in. No project names, people or paths in the note: this folder may be published.
 
 ## Checks
 - **Collision**: `Collider(spinning={...}, allowed=[{...}]).collisions(parts)` on the solid parts (no `noedge` art). Give rotating parts the `spinning` label so they fill the swept disc, and `allowed` for pairs that must interpenetrate (a wedge in its pin). Not covered: cables, clearances, assembly order, strength, overlaps below a voxel.
