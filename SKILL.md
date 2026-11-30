@@ -30,6 +30,34 @@ Start a new laser project by copying `exemplo_projeto.py`.
 - G-code sending needs `pyserial`: the app uses `~/.venvs/seguidor`.
 - Slicer: Creality Slicer (`open -a "Creality Slicer" *.stl`). OpenSCAD: below.
 
+## Start here: the idea and the measurements (new object, before any geometry)
+Design nothing until the idea and the sizes are known. Small change to an existing project: skip this and ask only what the change needs.
+Ask with `AskUserQuestion` (multiSelect), at most 4 questions per round, concrete options plus free text. Never re-ask what the
+user already said, what the project files show, or the fixed facts below (sheet, MDF thickness).
+
+1. **Idea.** What is it and what problem does it solve? Who handles it, where does it stay (table, wall, robot, outdoors)?
+   What must it do, what would be nice? Opens, moves or comes apart? Style and art theme? Laser, print or both? Deadline,
+   and how many units?
+2. **Concepts.** Offer 2-3 really different ones (say one bold, one simplest to make), each in one line with a rough sketch
+   (PNG or `AskUserQuestion` preview) and its trade-off: sheets or print time, hardware to buy, assembly difficulty. Bring one
+   idea the user did not ask for. Let them pick or mix.
+3. **Measurements**, only the ones the chosen concept uses. Say what to measure, from where to where, and with what
+   (calipers below 100 mm, tape above); ask for a photo with a ruler when the shape is not obvious.
+
+   | Object | Ask for |
+   |---|---|
+   | Box, holder, furniture | what goes inside (largest item L x W x H), room for hands and cables, available space outside, load |
+   | Electronics mount | exact board or module, hole spacing and diameter, connector sides, height of the tallest part, wires, battery |
+   | Robot or moving part | motor/servo model, shaft shape and size, wheel diameter and width, ground clearance, range of motion, size limit of the rules |
+   | Plaque, keychain, sign | final size, exact text, logo file, hanging or standing |
+   | Part that fits something existing | mating dimensions, hole distances centre to centre, what must not be touched or covered |
+   | Leftover stock | free rectangles on the sheet (photo with a ruler) |
+
+   A datasheet or listing value may stand in, marked **MEDIR** until the user measures it. Never invent a dimension.
+4. **Brief.** Write back one short paragraph (idea and chosen concept) and a table of measurements, each tagged measured,
+   datasheet or assumed. Get a yes, then generate. Keep the brief in the project folder and update it when something changes.
+5. **Iterate**: first a 3D viewer or preview of the whole object, adjust, only then the final sheets or STL.
+
 ## Fixed facts (laser)
 1. **Sheet 280 x 200 mm** (stock 20x28 cm), 5 mm margin, several parts per sheet. A nearly empty sheet is fine, say so. Older generators hardcoding 300 must be rerun.
 2. **MDF**: new projects T = 2.4 mm in one constant, never ask the thickness. Stock measured 2.3 (2026-11-19): parts keep T = 2.3 and windows are drawn 2.4 with `laserlib.widen_windows(poly, T)` in ONE place. **Acrylic T = 2.8** (measured); never mix the two; if unknown, a 2.0-3.2 coupon first (`make_coupon(path, center=2.6, step=0.1)`). Acrylic: slightly loose fit (it cracks at window corners), engrave the outer face.
@@ -48,7 +76,7 @@ Start a new laser project by copying `exemplo_projeto.py`.
 7. **Raster engraving = the default for filled art and text** (plaques, keychains, medals). Deliver a 1-bit PNG at 254 dpi (black = burn) via `laserlib.raster(art, outline, path)` (cropped to the outline bbox so it registers with the CUT outline, rotate like the DXF) + CUT-only DXF; raster first, cut last. K40Whisperer: `laserlib.write_k40_svg(path, art, [outlines])`. The vector ENGRAVE hatch DXF is the fallback: never ship both as engrave (double burn), say which one to use.
 
 ## Process
-1. One generator per project, one function per sheet, constants on top. Order: outlines, `widen_windows`, joint audit, 3D collision test, sheets, viewer. A failed check writes nothing.
+1. After the brief (above): one generator per project, one function per sheet, constants on top (the brief's measurements, with their tag). Order: outlines, `widen_windows`, joint audit, 3D collision test, sheets, viewer. A failed check writes nothing.
 2. **Render every sheet to PNG** (`render_dxf`; `nest_and_write` already does), `Read` them, fix overlaps/out-of-bounds, send with `SendUserFile` (the user can't open DXFs from chat).
 3. **ALWAYS LOOK at every new/changed part**: plot it big with the nominal outline dashed and zoom insets on tabs/windows/corners, check each tab matches its window in position/size/side and is attached to the body, and open the 3D viewer for new joints. Guards in the generator: every part ONE valid `Polygon` (tabs overlap the body ~0.5 mm before union), windows >= 4 mm from edges, inside the margin, gap between parts. Report what you looked at, not only what you computed.
 4. **ALWAYS audit the joints, unasked, after any geometry change**: `joint_audit` and/or `collide`. Base-window asserts alone once missed two collisions. Make sure a check can fail (move a part 1 mm and see it complain) before trusting it.
