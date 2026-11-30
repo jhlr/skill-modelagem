@@ -20,9 +20,9 @@ python3 -m venv ~/.venvs/laser && ~/.venvs/laser/bin/pip install -r ~/.claude/sk
 Robot assemblies: `robot_parts.py` is a catalog of bought parts with sources (check them on the real part);
 `exemplo_robo.py` builds a layout from it.
 
-`SKILL.md` is the entry point (rules, tools, setup); `joints.md` is the joint catalog. `imprimir_gcode.py` drives a real
-printer and ignores the temperatures in the G-code file (its pre-flight shows the difference): read its section in
-`SKILL.md` first.
+`SKILL.md` is the entry point (tools, setup, shared rules) and says which file to read for each area (`laser.md`,
+`printing.md`, `robots.md`...); `joints.md` is the joint catalog. `imprimir_gcode.py` drives a real printer and ignores
+the temperatures in the G-code file (its pre-flight shows the difference): read `printing.md` first.
 
 ## License
 [CC BY-NC 4.0](LICENSE): use and adapt with credit, not commercially.

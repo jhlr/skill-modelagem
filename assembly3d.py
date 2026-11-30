@@ -2,7 +2,7 @@
 
 Each part = one flat polygon (outline + holes, in its own face-up frame) placed in 3D by
 an origin `o` and three axes (u, v, n); it is extruded `t` along n. Explode slider offset `ex`.
-See SKILL.md "3D assembly viewer". Template: assembly3d_template.html (three.js r128 from CDN).
+See viewer.md. Template: assembly3d_template.html (three.js r128 from CDN).
 """
 import json
 from collections.abc import Sequence

@@ -4,7 +4,7 @@ Import from a project script with:
     import sys; sys.path.insert(0, str(__import__("pathlib").Path.home() / ".claude/skills/modelagem"))
     from laserlib import *
 
-Conventions (see SKILL.md): layers CUT (red) and ENGRAVE (blue) only; every drawn
+Conventions (see laser.md): layers CUT (red) and ENGRAVE (blue) only; every drawn
 line becomes a LINE_W-wide solid stroke on ENGRAVE; text becomes glyph outlines.
 Needs: ezdxf shapely matplotlib (create a venv, they are not global).
 """

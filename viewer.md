@@ -1,0 +1,8 @@
+# 3D viewer
+
+## 3D assembly viewer ("montada", "montagem 3d")
+Build the HTML from the SAME shapely polygons as the DXF: `part(num, label, polygon, o, u, v, n, t, color, ex, noedge=False, badge=True, material="mdf")`, then `write_html`. `o` = 3D position of the polygon's (0,0), `u`,`v` in-plane axes, `n` extrusion, `t` thickness. Walls: OUTER face on the plane, extrude inward; right = facing x up. Tilted parts: shift `o` by `(t/2) * n`. Art = second 0.3 mm dark part (`noedge=True`, same `num`, 0.25 mm proud, mirrored in u when viewed from the other side). `simplify=0.05`.
+- **Always set `material`** on what is not MDF: `"acrylic"` (see-through), `"printed"` (3D printed), `"bought"` (motors, boards, sensors, screws, bought wheels). The "Cor por material" box recolors by material with a key; check that view once.
+- Limit: parts are extruded polygons. STL meshes are not loaded, so printed parts appear as approximations: say so.
+- **Special wheels (omni, mecanum) always show their rollers**, never a plain cylinder: collision checks keep the swept cylinder, the viewer gets hub + rollers (extra pieces with `badge=False`).
+- Verify in the browser pane (or `render3d.py`), orbit, check each tab meets its window, then send. Demo: `exemplo_montagem_3d.html`.

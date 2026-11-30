@@ -7,7 +7,7 @@
 `status` says how far to trust the numbers: "datasheet" = manufacturer drawing or datasheet opened and read;
 "page" = store or listing page opened; "search" = seen only in a search result summary. Nothing here was measured on a
 real part (web research of 2026-11-28, not re-checked link by link): measure before cutting, above all what `note` flags
-with MEDIR. To add a part, follow "Robot assembly" in SKILL.md.
+with MEDIR. To add a part, follow robots.md.
 """
 from typing import Literal, NamedTuple
 
