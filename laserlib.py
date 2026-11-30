@@ -8,13 +8,22 @@ Conventions (see SKILL.md): layers CUT (red) and ENGRAVE (blue) only; every draw
 line becomes a LINE_W-wide solid stroke on ENGRAVE; text becomes glyph outlines.
 Needs: ezdxf shapely matplotlib (create a venv, they are not global).
 """
+import math
+from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import Literal, NamedTuple, TypedDict, cast, overload
 
-import ezdxf
+import numpy as np
+from ezdxf.document import Drawing
+from ezdxf import units
+from ezdxf.filemanagement import new, readfile
+from ezdxf.layouts.layout import Modelspace
 from matplotlib.font_manager import FontProperties
 from matplotlib.textpath import TextPath
 from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry.base import BaseGeometry
+from shapely.geometry.polygon import LinearRing
 from shapely.ops import unary_union
 
 T = 2.4                       # MDF thickness, ALWAYS 2.4 (unless a source file imposes its own)
@@ -24,65 +33,67 @@ LINE_W = 0.4                  # drawn lines -> 0.4 mm solid strokes on ENGRAVE (
 FONT = "/System/Library/Fonts/Avenir Next.ttc"
 
 
-def rect(x0, y0, x1, y1):
+XY = tuple[float, float]
+
+
+def rect(x0: float, y0: float, x1: float, y1: float) -> list[XY]:
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
-def flat(polys):
-    out = []
+def flat(polys: Iterable[BaseGeometry]) -> list[Polygon]:
+    """The polygons of a list of (Multi)Polygons."""
+    out: list[Polygon] = []
     for g in polys:
-        out.extend(g.geoms if hasattr(g, "geoms") else [g])
+        out.extend(cast("list[Polygon]", list(g.geoms) if hasattr(g, "geoms") else [g]))
     return out
 
 
-def text_poly(txt, cap_h, x, y):
+def text_poly(txt: str, cap_h: float, x: float, y: float) -> BaseGeometry:
     """Glyph outlines (even-odd) as a shapely geometry; baseline-left at (x, y)."""
-    try:
-        fp = FontProperties(fname=FONT)
-        TextPath((0, 0), "H", size=100, prop=fp)
-    except Exception:
-        fp = FontProperties(family="DejaVu Sans", weight="bold")
+    fp = FontProperties(fname=FONT) if Path(FONT).exists() else FontProperties(family="DejaVu Sans", weight="bold")
     cap = TextPath((0, 0), "H", size=100, prop=fp).get_extents().height
     tp = TextPath((0, 0), txt, size=100, prop=fp)
-    poly = None
+    poly: BaseGeometry | None = None
     for ring in tp.to_polygons(closed_only=True):
-        p = Polygon(ring).buffer(0)
+        p = Polygon(np.asarray(ring, dtype=np.float64)).buffer(0)
         poly = p if poly is None else poly.symmetric_difference(p)
+    if poly is None:                                      # no glyph outline (blank text)
+        return Polygon()
     poly = affinity.scale(poly, cap_h / cap, cap_h / cap, origin=(0, 0))
     return affinity.translate(poly, x, y)
 
 
-def stroke(points, closed=False):
+def stroke(points: Sequence[XY], closed: bool = False) -> BaseGeometry:
     """Polyline -> solid LINE_W-wide polygon."""
     pts = list(points) + ([points[0]] if closed else [])
     return LineString(pts).buffer(LINE_W / 2, cap_style="flat", join_style="mitre")
 
 
-def ellipse(cx, cy, a, b, ang=0.0):
+def ellipse(cx: float, cy: float, a: float, b: float, ang: float = 0.0) -> Polygon:
     """Filled ellipse, semi-axes a/b, rotated `ang` degrees about its centre."""
     e = affinity.scale(Point(0, 0).buffer(1, 40), a, b)
     return affinity.translate(affinity.rotate(e, ang, origin=(0, 0)), cx, cy)
 
 
-def ring_stroke(cx, cy, r):
+def ring_stroke(cx: float, cy: float, r: float) -> BaseGeometry:
     return Point(cx, cy).buffer(r + LINE_W / 2, 48).difference(Point(cx, cy).buffer(r - LINE_W / 2, 48))
 
 
-def new_doc():
-    doc = ezdxf.new("R2010")
-    doc.units = ezdxf.units.MM
+def new_doc() -> Drawing:
+    doc = new("R2010")
+    doc.units = units.MM
     doc.layers.add("CUT", color=1)
     doc.layers.add("ENGRAVE", color=5)
     doc.layers.add("FOLHA_20x30_REF", color=8).off()
     return doc
 
 
-def ref_outline(msp):
+def ref_outline(msp: Modelspace) -> None:
     msp.add_lwpolyline(rect(0, 0, SHEET_W, SHEET_H), close=True,
                        dxfattribs={"layer": "FOLHA_20x30_REF"})
 
 
-def emit_engrave(msp, geom, dx=0.0, dy=0.0):
+def emit_engrave(msp: Modelspace, geom: BaseGeometry | None, dx: float = 0.0, dy: float = 0.0) -> None:
     """Closed LWPOLYLINE + solid HATCH on ENGRAVE for every polygon of geom."""
     if geom is None:
         return
@@ -94,18 +105,19 @@ def emit_engrave(msp, geom, dx=0.0, dy=0.0):
             hatch.paths.add_polyline_path(pts, is_closed=True)
 
 
-def render_dxf(path: Path, out_dir: Path, sheet_ref: bool = True):
+def render_dxf(path: Path, out_dir: Path, sheet_ref: bool = True) -> None:
     """Render a DXF to PNG (white background, dashed SHEET_W x SHEET_H outline)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from ezdxf.addons.drawing import Frontend, RenderContext
     from ezdxf.addons.drawing.config import BackgroundPolicy, Configuration
+    from ezdxf.addons.drawing.frontend import Frontend
     from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
+    from ezdxf.addons.drawing.properties import RenderContext
 
-    doc = ezdxf.readfile(path)
+    doc = readfile(path)
     fig = plt.figure(figsize=(12, 8), facecolor="white")
-    ax = fig.add_axes([0.02, 0.02, 0.96, 0.96])
+    ax = fig.add_axes((0.02, 0.02, 0.96, 0.96))
     ax.set_facecolor("white")
     cfg = Configuration(background_policy=BackgroundPolicy.WHITE)
     Frontend(RenderContext(doc), MatplotlibBackend(ax), config=cfg).draw_layout(doc.modelspace())
@@ -117,7 +129,7 @@ def render_dxf(path: Path, out_dir: Path, sheet_ref: bool = True):
     plt.close(fig)
 
 
-def make_coupon(path: Path, center: float = T, steps: int = 13, step: float = 0.05):
+def make_coupon(path: Path, center: float = T, steps: int = 13, step: float = 0.05) -> None:
     """Fit coupon card: `steps` windows 14 mm long, heights center +/- 0.30 in `step` mm,
     engraved value labels, the design value boxed. Cut it first with a scrap of the same MDF."""
     doc = new_doc()
@@ -136,14 +148,14 @@ def make_coupon(path: Path, center: float = T, steps: int = 13, step: float = 0.
 
 
 # ---------------------------------------------------------------- nesting (added 2026-11-19)
-def place_label(poly, txt, cap=2.6, avoid=None):
+def place_label(poly: Polygon, txt: str, cap: float = 2.6, avoid: BaseGeometry | None = None) -> BaseGeometry | None:
     """Engrave-label geometry placed inside `poly` (>= 2 mm from its edge, >= 1.5 mm from `avoid`). None if no room."""
     from shapely.prepared import prep
     t0 = text_poly(txt, cap, 0, 0)
     if t0.is_empty:
         return None
     tx0, ty0, tx1, ty1 = t0.bounds
-    free = poly.buffer(-2.0)
+    free: BaseGeometry = poly.buffer(-2.0)
     if avoid is not None and not avoid.is_empty:
         free = free.difference(avoid.buffer(1.5))
     if free.is_empty:
@@ -163,7 +175,40 @@ def place_label(poly, txt, cap=2.6, avoid=None):
     return None
 
 
-def nest_and_write(parts, out_dir, first_index=2, stem="folha", max_sheets=12, gap=4.0, label=True, dry=False, sheet_label=True, caption="", raster_art=False, blank=()):
+NestPart = (tuple[str, BaseGeometry, Sequence[LineString]]
+            | tuple[str, BaseGeometry, Sequence[LineString], BaseGeometry | None])
+
+
+class _Item(TypedDict):
+    name: str
+    poly: Polygon
+    lines: list[LineString]
+    art: BaseGeometry | None
+    w: float
+    h: float
+
+
+class _Placement(NamedTuple):
+    item: _Item
+    rot: bool
+    x: float
+    y: float
+
+
+@overload
+def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: int = 2, stem: str = "folha",
+                   max_sheets: int = 12, gap: float = 4.0, label: bool = True, dry: Literal[False] = False,
+                   sheet_label: bool = True, caption: str = "", raster_art: bool = False,
+                   blank: Sequence[str] = ()) -> dict[str, list[str]]: ...
+@overload
+def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: int = 2, stem: str = "folha",
+                   max_sheets: int = 12, gap: float = 4.0, label: bool = True, *, dry: Literal[True],
+                   sheet_label: bool = True, caption: str = "", raster_art: bool = False,
+                   blank: Sequence[str] = ()) -> int: ...
+def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: int = 2, stem: str = "folha",
+                   max_sheets: int = 12, gap: float = 4.0, label: bool = True, dry: bool = False,
+                   sheet_label: bool = True, caption: str = "", raster_art: bool = False,
+                   blank: Sequence[str] = ()) -> dict[str, list[str]] | int:
     """parts = [(name, polygon, [LineString..], art_or_None)] (each polygon ONE valid Polygon, own frame).
     Packs on SHEET_W x SHEET_H sheets (5 mm margin, rotation allowed), writes NN_stem_K.dxf (CUT = polygon rings + lines,
     ENGRAVE = filled art + id label) and previews/*.png. Returns {file name: [part names]}.
@@ -174,21 +219,21 @@ def nest_and_write(parts, out_dir, first_index=2, stem="folha", max_sheets=12, g
     import rectpack
     out_dir = Path(out_dir)
     S = 10
-    items = []
+    items: list[_Item] = []
     for p in parts:
-        name, poly, lines = p[0], p[1], list(p[2])
-        art = p[3] if len(p) > 3 else None
-        assert poly.geom_type == "Polygon" and poly.is_valid, f"{name}: {poly.geom_type} (floating piece or invalid)"
-        gs = [poly] + lines
-        minx, miny = min(g.bounds[0] for g in gs), min(g.bounds[1] for g in gs)
-        tr = lambda g: affinity.translate(g, -minx, -miny)
-        poly, lines = tr(poly), [tr(l) for l in lines]
-        art = tr(art) if art is not None and not art.is_empty else None
-        gs = [poly] + lines
-        items.append(dict(name=name, poly=poly, lines=lines, art=art,
-                          w=max(g.bounds[2] for g in gs), h=max(g.bounds[3] for g in gs)))
+        name, raw, raw_lines = p[0], p[1], list(p[2])
+        raw_art = p[3] if len(p) > 3 else None
+        assert isinstance(raw, Polygon) and raw.is_valid, f"{name}: {raw.geom_type} (floating piece or invalid)"
+        every: list[BaseGeometry] = [raw, *raw_lines]
+        minx, miny = min(g.bounds[0] for g in every), min(g.bounds[1] for g in every)
+        poly = affinity.translate(raw, -minx, -miny)
+        lines = [affinity.translate(line, -minx, -miny) for line in raw_lines]
+        art = affinity.translate(raw_art, -minx, -miny) if raw_art is not None and not raw_art.is_empty else None
+        moved: list[BaseGeometry] = [poly, *lines]
+        items.append(_Item(name=name, poly=poly, lines=lines, art=art,
+                           w=max(g.bounds[2] for g in moved), h=max(g.bounds[3] for g in moved)))
     bw, bh = int((SHEET_W - 2 * MARGIN + gap) * S), int((SHEET_H - 2 * MARGIN + gap) * S)
-    def pack(algo):
+    def pack(algo: type[rectpack.MaxRects]) -> rectpack.Packer:
         pk = rectpack.newPacker(mode=rectpack.PackingMode.Offline, rotation=True,
                                 pack_algo=algo, sort_algo=rectpack.SORT_AREA)
         for _ in range(max_sheets):
@@ -203,42 +248,42 @@ def nest_and_write(parts, out_dir, first_index=2, stem="folha", max_sheets=12, g
              key=lambda p: (-len(p.rect_list()), len({r[0] for r in p.rect_list()})))
     if len(pk.rect_list()) != len(items):
         raise ValueError(f"parts do not fit {max_sheets} sheets")
-    placed = {}
+    placed: dict[int, list[_Placement]] = {}
     for b, x, y, w, h, rid in pk.rect_list():
         it = items[rid]
         ow = int(round((it["w"] + gap) * S))
         rot = w != ow and h == ow
-        placed.setdefault(b, []).append((it, rot, MARGIN + x / S, MARGIN + y / S))
+        placed.setdefault(b, []).append(_Placement(it, rot, MARGIN + x / S, MARGIN + y / S))
     if dry:
         return len(placed)
     out_dir.mkdir(exist_ok=True)
-    index = {}
+    index: dict[str, list[str]] = {}
     for n, b in enumerate(sorted(placed), first_index):
         path = out_dir / f"{n:02d}_{stem}_{n - first_index + 1}.dxf"
         doc = new_doc()
         msp = doc.modelspace()
         ref_outline(msp)
-        engraved, outlines = [], []
+        engraved: list[BaseGeometry] = []
+        outlines: list[Polygon] = []
 
-        def engrave(g):
+        def engrave(g: BaseGeometry | None) -> None:
             if g is not None:
                 engraved.append(g)
                 emit_engrave(msp, g)
 
-        def xf(g, rot, px, py, h):
-            if g is None:
-                return None
+        def xf(g: BaseGeometry, rot: bool, px: float, py: float, h: float) -> BaseGeometry:
             if rot:
                 g = affinity.rotate(g, 90, origin=(0, 0))
             return affinity.translate(g, px + (h if rot else 0), py)
 
-        def cut(it, rot, px, py):
+        def cut(it: _Item, rot: bool, px: float, py: float) -> None:
             for g in flat([xf(it["poly"], rot, px, py, it["h"])]):
                 outlines.append(g)
                 for rg in [g.exterior, *g.interiors]:
                     msp.add_lwpolyline(list(rg.coords)[:-1], close=True, dxfattribs={"layer": "CUT"})
-            for l in it["lines"]:
-                msp.add_lwpolyline(list(xf(l, rot, px, py, it["h"]).coords), dxfattribs={"layer": "CUT"})
+            for line in it["lines"]:
+                placed_line = cast(LineString, xf(line, rot, px, py, it["h"]))
+                msp.add_lwpolyline(list(placed_line.coords), dxfattribs={"layer": "CUT"})
 
         for it, rot, px, py in placed[b]:
             cut(it, rot, px, py)
@@ -268,7 +313,7 @@ def nest_and_write(parts, out_dir, first_index=2, stem="folha", max_sheets=12, g
     return index
 
 
-def _sheet_label(polys, text, engraved=()):
+def _sheet_label(polys: Sequence[BaseGeometry], text: str, engraved: Sequence[BaseGeometry] = ()) -> BaseGeometry | None:
     """Geometry of `text` (cap 6 mm, else 4) in free sheet area >= 3 mm from every part. If the sheet is full, fall back
     to the free interior of a part (>= 3 mm from its holes, edges and existing engraving); warn if there is no room."""
     from shapely.prepared import prep
@@ -285,7 +330,7 @@ def _sheet_label(polys, text, engraved=()):
                     return affinity.translate(t0, x - tx0, y - ty0)
                 x += 3.0
             y += 3.0
-    inside = unary_union([g for g in flat(polys)]).buffer(-3.0)          # parts minus their holes, inset 3 mm
+    inside: BaseGeometry = unary_union(flat(polys)).buffer(-3.0)             # parts minus their holes, inset 3 mm
     if engraved:
         inside = inside.difference(unary_union(list(engraved)).buffer(3.0))
     pin = prep(inside)
@@ -310,31 +355,30 @@ def _sheet_label(polys, text, engraved=()):
 WIN = 2.4   # drawn window / slot width for MDF stock measured 2.3: 2.4 fits better (tab length stays = stock T)
 
 
-def widen_windows(poly, t, win=WIN, tol=0.02):
+def widen_windows(poly: Polygon, t: float, win: float = WIN, tol: float = 0.02) -> Polygon:
     """Rectangular holes whose short side is `t` (+-tol) grow to `win` about their centre, along the short side.
     Round holes, long cut-outs and oblique slots (short side != t) are left alone. Returns one Polygon."""
-    new_holes = []
+    new_holes: list[list[tuple[float, ...]]] = []
     for ring in poly.interiors:
         h = Polygon(ring)
-        r = h.minimum_rotated_rectangle
+        r = cast(Polygon, h.minimum_rotated_rectangle)
         pts = list(r.exterior.coords)[:4]
         e1 = ((pts[1][0] - pts[0][0]), (pts[1][1] - pts[0][1]))
         e2 = ((pts[2][0] - pts[1][0]), (pts[2][1] - pts[1][1]))
         l1, l2 = (e1[0] ** 2 + e1[1] ** 2) ** 0.5, (e2[0] ** 2 + e2[1] ** 2) ** 0.5
         short, short_dir = (l1, e1) if l1 <= l2 else (l2, e2)
         if abs(h.area - r.area) <= 0.01 * r.area and abs(short - t) <= tol and short != win:
-            import math
             ang = math.degrees(math.atan2(short_dir[1], short_dir[0]))
             c = r.centroid
             g = affinity.rotate(h, -ang, origin=(c.x, c.y))
             g = affinity.scale(g, xfact=win / short, yfact=1.0, origin=(c.x, c.y))
             h = affinity.rotate(g, ang, origin=(c.x, c.y))
-        new_holes.append(h.exterior.coords[:-1])
+        new_holes.append(list(h.exterior.coords[:-1]))
     return Polygon(poly.exterior, new_holes)
 
 
 # ---------------------------------------------------------------- raster engraving (added 2026-11-21)
-def raster(art, outline, path, dpi=254, ss=4):
+def raster(art: BaseGeometry, outline: BaseGeometry, path: Path | str, dpi: int = 254, ss: int = 4) -> tuple[int, int]:
     """1-bit PNG of the art (black = burn), cropped to the outline bbox so the image registers with the
     CUT outline in the laser software. PIL ss-x supersample, LANCZOS, threshold 128, dpi metadata.
     Use for plaques, keychains, medals: any filled art/text. Raster first, cut last."""
@@ -344,21 +388,25 @@ def raster(art, outline, path, dpi=254, ss=4):
     W, H = round((x1 - x0) * s), round((y1 - y0) * s)
     img = Image.new("L", (W, H), 255)
     d = ImageDraw.Draw(img)
-    pt = lambda ring: [((x - x0) * s, (y1 - y) * s) for x, y in ring.coords]
+
+    def pt(ring: LinearRing) -> list[XY]:
+        return [((x - x0) * s, (y1 - y) * s) for x, y in ring.coords]
+
     for g in sorted(flat([art]), key=lambda g: -g.area):
         d.polygon(pt(g.exterior), fill=0)
         for hole in g.interiors:
             d.polygon(pt(hole), fill=255)
-    img = img.resize((W // ss, H // ss), Image.LANCZOS).point(lambda v: 0 if v < 128 else 255, mode="1")
+    img = img.resize((W // ss, H // ss), Image.Resampling.LANCZOS).point(lambda v: 0 if v < 128 else 255, mode="1")
     img.save(path, dpi=(dpi, dpi))
     return img.size
 
 
-def write_k40_svg(path, art, cut_geoms, w=SHEET_W, h=SHEET_H):
+def write_k40_svg(path: Path | str, art: BaseGeometry, cut_geoms: Sequence[BaseGeometry], w: float = SHEET_W,
+                  h: float = SHEET_H) -> None:
     """K40Whisperer-style SVG: group GRAVAR_RASTER = black evenodd fill of the art,
     group CORTE = red 0.1 mm strokes of the outlines. Y is flipped (SVG origin top-left). """
-    def d(geom):
-        out = []
+    def d(geom: BaseGeometry) -> str:
+        out: list[str] = []
         for g in flat([geom]):
             for rg in [g.exterior, *g.interiors]:
                 pts = list(rg.coords)[:-1]

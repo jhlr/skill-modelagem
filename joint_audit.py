@@ -6,10 +6,12 @@ Model: one flat base (xy, z in [-t, 0]); every other part stands vertically on a
 Part polygons live in their own (u, z) frame; z < 0 is a bottom tab, u < 0 on a side-tab part is its side tab.
 """
 from collections import Counter
+from functools import partial
 from itertools import combinations
 from typing import NamedTuple, TypeVar
 
 import numpy as np
+import numpy.typing as npt
 import shapely
 from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
@@ -17,6 +19,7 @@ from shapely.geometry.base import BaseGeometry
 TOL = 0.01
 MIN_OVERLAP = 0.05      # mm (or mm2) below which two touching parts do not count as crossing
 Bounds = tuple[float, float, float, float]
+Vec3 = tuple[float, float, float]
 Coord = TypeVar("Coord", float, np.ndarray)
 
 
@@ -29,11 +32,22 @@ class Place(NamedTuple):
     def world(self, u: Coord) -> Coord:
         return self.origin + self.sign * u
 
+    def frame(self) -> tuple[Vec3, Vec3, Vec3, Vec3]:
+        """3D origin and axes (o, u, v, n) of the standing part, for `assembly3d.part` and the collision test."""
+        if self.axis == "y":
+            return (self.origin, self.start, 0.0), (self.sign, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0)
+        return (self.start, self.origin, 0.0), (0.0, self.sign, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)
+
 
 class Report(NamedTuple):
     problems: list[str]
     tabs: int
     windows: int
+
+
+def _stand(place: Place, coords: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """Local (u, z) points of a standing part -> (horizontal world coordinate, z)."""
+    return np.column_stack([place.world(coords[:, 0]), coords[:, 1]])
 
 
 def _pieces(g: BaseGeometry) -> list[BaseGeometry]:
@@ -134,7 +148,7 @@ def _interference(parts: dict[str, Polygon], placed: dict[str, Place], base_poly
         (x0, x1), (y0, y1) = ((lo, hi), across) if p.axis == "y" else (across, (lo, hi))
         if x0 < -TOL or y0 < -TOL or x1 > x_max + TOL or y1 > y_max + TOL:
             problems.append(f"{name}: overhangs the base (x {x0:.1f}..{x1:.1f}, y {y0:.1f}..{y1:.1f})")
-        moved = shapely.transform(parts[name], lambda c, p=p: np.column_stack([p.world(c[:, 0]), c[:, 1]]))
+        moved = shapely.transform(parts[name], partial(_stand, p))
         world[name] = moved.intersection(box(-1e4, TOL, 1e4, 1e4))
 
     def heights(name: str, at: float) -> list[tuple[float, float]]:

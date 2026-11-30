@@ -7,15 +7,17 @@ See SKILL.md "3D assembly viewer". Template: assembly3d_template.html (three.js 
 import json
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Literal, cast, get_args
 
+from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.geometry.polygon import LinearRing
 
 HERE = Path(__file__).parent
 Material = Literal["mdf", "acrylic", "printed", "bought"]
 
 
-def _ring(ring: BaseGeometry) -> list[list[float]]:
+def _ring(ring: LinearRing) -> list[list[float]]:
     return [[round(x, 2), round(y, 2)] for x, y in list(ring.coords)[:-1]]
 
 
@@ -23,10 +25,10 @@ def shape_data(geom: BaseGeometry, simplify: float = 0.0) -> list[dict[str, list
     """shapely (Multi)Polygon -> [{'ext': [[x,y]..], 'holes': [[[x,y]..]..]}] (2 decimals)."""
     out: list[dict[str, list[object]]] = []
     for g in (geom.geoms if hasattr(geom, "geoms") else [geom]):
-        if g.is_empty or g.geom_type != "Polygon":
+        if g.is_empty or not isinstance(g, Polygon):
             continue
         if simplify:
-            g = g.simplify(simplify)
+            g = cast(Polygon, g.simplify(simplify))
         out.append({"ext": list(_ring(g.exterior)), "holes": [_ring(i) for i in g.interiors]})
     return out
 
