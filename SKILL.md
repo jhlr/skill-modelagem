@@ -142,9 +142,17 @@ Learned on small robot wheels (2026-11-29/30); nothing from that job had been pr
 ```bash
 ~/.venvs/seguidor/bin/python ~/.claude/skills/modelagem/imprimir_gcode.py arquivo.gcode --teste
 ```
-`--teste` only reads the file and asks the printer to identify itself (M115). Without it the print starts.
+Run the pre-flight first; it never opens the port (opening it resets the board):
+```bash
+~/.venvs/seguidor/bin/python ~/.claude/skills/modelagem/imprimir_gcode.py arquivo.gcode --conferir
+```
+It shows the temperatures the file asks for against `--mesa`/`--bico` and the printed size against the 220 x 220 x 270 volume,
+and exits 1 on a move outside the volume or a file in inches. The same pre-flight runs before every print and stops it there
+(`--forcar` overrides). G2/G3 arcs count only by their end points (it warns).
+
+`--teste` asks the printer to identify itself (M115) without heating or moving. With neither flag the print starts.
 Options: `--porta` (default: the only USB serial port), `--baud 115200`, `--mesa 60`, `--bico 220`.
-- **The slicer's temperatures are IGNORED**: every heating command in the file is dropped and only `--mesa`/`--bico` apply (the app always uses 60/220). Compare with the file's `M140`/`M104` and the material, and tell the user.
+- **The slicer's temperatures are IGNORED**: every heating command in the file is dropped and only `--mesa`/`--bico` apply (the app always uses 60/220). When the pre-flight says DIFERENTE, tell the user and agree on the values for the material.
 - **Never start a print without the user's explicit yes in that message**: it heats and moves the machine; the user checks filament and a clear bed. Opening the port resets the board, so never run it (even `--teste`) while something may be printing.
 - The Mac streams the whole print: keep it awake (`caffeinate -i`), plugged, cable still. Ctrl-C turns off nozzle, bed, fan and motors.
 - **Apps**: "Imprimir GCode.app" (`/Applications`, `~/Applications`) asks for confirmation and runs this script in Terminal; it points to `~/.local/share/imprimir-gcode/imprimir_gcode.py`, a link to the file here. To rebuild from source: `osacompile -o "$HOME/Applications/Imprimir GCode.app" gcode_app/imprimir_gcode_app.applescript` (changes the installed app: ask). The Finder quick action is `gcode_app/Imprimir GCode.workflow` (goes in `~/Library/Services/`).

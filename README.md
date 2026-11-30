@@ -21,7 +21,8 @@ Robot assemblies: `robot_parts.py` is a catalog of bought parts with sources (ch
 `exemplo_robo.py` builds a layout from it.
 
 `SKILL.md` is the entry point (rules, tools, setup); `joints.md` is the joint catalog. `imprimir_gcode.py` drives a real
-printer and ignores the temperatures in the G-code file: read its section in `SKILL.md` first.
+printer and ignores the temperatures in the G-code file (its pre-flight shows the difference): read its section in
+`SKILL.md` first.
 
 ## License
 [CC BY-NC 4.0](LICENSE): use and adapt with credit, not commercially.

@@ -7,6 +7,7 @@ else, fails the run (exit 1). Everything is written to a temporary folder. The p
 """
 import contextlib
 import io
+import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
@@ -23,6 +24,7 @@ from shapely.geometry.base import BaseGeometry
 
 import dxf_preflight
 import exemplo_projeto as proj
+import imprimir_gcode as gcode
 import exemplo_robo as robot
 import render3d
 import stl_bbox
@@ -246,6 +248,69 @@ def file_cases(workdir: Path) -> Iterator[Case]:
                lambda: raised(lambda: render3d.page("<html></html>", 0, 1, False, False)), "not an assembly3d viewer")
 
 
+GOOD_GCODE = """;FLAVOR:Marlin
+M140 S60
+M104 S220
+G28
+G92 E0
+G1 X10 Y20 Z0.3 F3000
+G1 X10 Y200 E15 ; purge line, outside the part
+;LAYER:0
+G0 X80 Y90 Z0.2
+G1 X160 Y90 E20
+G1 X160 Y170 E25
+G0 Z20.8
+G1 X80 Y170 E30
+G91
+G1 Z10
+G90
+G1 X0 Y0
+M104 S0
+"""
+
+
+def gcode_report(text: str) -> list[str]:
+    return gcode.relatorio(gcode.resumir(text.splitlines()), 60, 220)
+
+
+def print_cases(workdir: Path) -> Iterator[Case]:
+    def changed(name: str, expect: str, old: str, new: str) -> Case:
+        assert old in GOOD_GCODE
+        return Case(name, lambda: gcode_report(GOOD_GCODE.replace(old, new)), expect)
+
+    yield changed("file asks for another bed", "mesa: arquivo pede 50 C; vai usar 60 C   <-- DIFERENTE", "M140 S60", "M140 S50")
+    yield changed("file asks for another nozzle", "bico: arquivo pede 200 C", "M104 S220", "M109 R200")
+    yield changed("file without temperatures", "nao pede nenhuma", "M104 S220", "M105")
+    yield changed("part wider than the bed", "FORA: X vai de 0 a 230", "X160 Y90", "X230 Y90")
+    yield changed("part taller than the printer", "FORA: Z", "G0 Z20.8", "G0 Z265")      # the final lift reaches 275
+    yield changed("move below zero", "FORA: Y vai de -5", "G1 X0 Y0", "G1 X0 Y-5")
+    yield changed("relative move leaving the bed", "FORA: X", "G1 Z10", "G1 Z10 X200")
+    yield changed("offset by G92", "FORA: X", ";LAYER:0", "G92 X-100\n;LAYER:0")
+    yield changed("file in inches", "polegadas", "G28", "G20\nG28")
+    yield changed("arcs", "arcos G2/G3", "G1 X160 Y170 E25", "G3 X160 Y170 I-5 J40 E25")
+
+    big = workdir / "big.gcode"
+    big.write_text(GOOD_GCODE.replace("X160 Y90", "X230 Y90"))
+
+    def run(*flags: str) -> list[str]:
+        """Run the command as the user would, on a port that does not exist: reaching the printer would show up."""
+        done = subprocess.run([sys.executable, "-B", str(HERE / "imprimir_gcode.py"), str(big), "--porta",
+                               str(workdir / "no-port"), *flags], capture_output=True, text=True, timeout=60)
+        return [f"exit {done.returncode}: {done.stdout}{done.stderr}"]
+
+    yield Case("print outside the volume is refused before the port", run, "nada foi enviado")
+    yield Case("--conferir never opens the port", lambda: [r for r in run("--conferir") if "no-port" not in r], "exit 1")
+    yield Case("--forcar goes on to the port", lambda: run("--forcar"), "no-port")
+
+
+def print_quiet(workdir: Path) -> list[str]:
+    lines = gcode_report(GOOD_GCODE)
+    found = [line for line in lines if "FORA" in line or "DIFERENTE" in line or "aviso" in line]
+    if not any("peca: 80.0 x 80.0 mm, altura 20.8 mm" in line for line in lines):     # the purge line is not the part
+        found.append(f"wrong part size in {lines}")
+    return [f"good G-code: {found}"] if found else []
+
+
 def clean_runs(workdir: Path) -> list[str]:
     """Both examples must pass untouched, or a failing case would prove nothing."""
     failures: list[str] = []
@@ -262,8 +327,9 @@ def clean_runs(workdir: Path) -> list[str]:
     return failures
 
 
-SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, robot_cases, file_cases)
-QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet,)
+SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, print_cases,
+                                                    robot_cases, file_cases)
+QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet)
 
 
 def main() -> int:
