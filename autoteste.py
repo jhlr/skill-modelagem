@@ -20,7 +20,9 @@ from typing import NamedTuple
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from ezdxf.document import Drawing
+from ezdxf.filemanagement import readfile
 from ezdxf.layouts.layout import Modelspace
+from ezdxf.path import make_path
 from shapely.affinity import rotate, translate
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
@@ -40,7 +42,7 @@ from assembly3d import mesh, part
 from collide import Collider, corners
 from joinery import Joint, joint_problems
 from joint_audit import Place
-from laserlib import SHEET, emit_engrave, make_coupon, nest_and_write, new_doc, rect
+from laserlib import SHEET, NestPart, emit_engrave, make_coupon, nest_and_write, new_doc, rect
 from robot_parts import holes
 
 
@@ -510,11 +512,35 @@ def convert_quiet(workdir: Path) -> list[str]:
     return found
 
 
+def leftover_cases(workdir: Path) -> Iterator[Case]:
+    def nest(free: list[tuple[float, float, float, float]], name: str) -> list[str]:
+        return raised(lambda: quietly(lambda: nest_and_write([("peca", box(0, 0, 60, 30), [])], workdir / name, free=free)),
+                      ValueError)
+
+    yield Case("part larger than every leftover", lambda: nest([(10, 10, 50, 50)], "left-small"), "do not fit the free areas")
+    yield Case("overlapping leftovers", lambda: nest([(10, 10, 90, 90), (80, 10, 160, 90)], "left-over"), "free areas overlap")
+
+
+def leftover_quiet(workdir: Path) -> list[str]:
+    """Parts spread over two free rectangles, rotated when needed, stay inside them."""
+    free = [(150.0, 100.0, 275.0, 195.0), (10.0, 10.0, 60.0, 90.0)]
+    names: list[NestPart] = [("a", box(0, 0, 60, 40), []), ("b", box(0, 0, 60, 40), []), ("c", box(0, 0, 70, 30), [])]
+    quietly(lambda: nest_and_write(names, workdir / "left", free=free, label=False))
+    cuts = converter.drawing_pieces(workdir / "left" / "02_folha_1.dxf")
+    doc = readfile(workdir / "left" / "02_folha_1.dxf")
+    outside: list[str] = []
+    for entity in doc.modelspace().query('LWPOLYLINE[layer=="CUT"]'):
+        xs, ys = zip(*((p.x, p.y) for p in make_path(entity).flattening(0.1)))
+        if not any(box(*r).covers(box(min(xs), min(ys), max(xs), max(ys))) for r in free):
+            outside.append(f"part cut outside the free areas at {min(xs):.0f}, {min(ys):.0f}")
+    return outside if len(cuts) == 3 else [f"expected 3 parts on the leftover sheet, found {len(cuts)}"]
+
+
 SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, print_cases,
                                                     fit_cases, robot_cases, file_cases,
                                                     box_cases, mesh_cases,
-                                                    convert_cases)
-QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet)
+                                                    convert_cases, leftover_cases)
+QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet, leftover_quiet)
 
 
 def main() -> int:

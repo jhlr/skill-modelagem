@@ -10,10 +10,12 @@ Needs: ezdxf shapely matplotlib (create a venv, they are not global).
 """
 import math
 from collections.abc import Iterable, Sequence
+from itertools import combinations
 from pathlib import Path
 from typing import Literal, NamedTuple, TypedDict, cast, overload
 
 import numpy as np
+import rectpack
 from ezdxf.document import Drawing
 from ezdxf import units
 from ezdxf.filemanagement import new, readfile
@@ -160,6 +162,12 @@ def make_coupon(path: Path, center: float = T, steps: int = 13, step: float = 0.
 
 
 # ---------------------------------------------------------------- nesting (added 2026-11-19)
+PACK_SCALE = 10                   # rectpack works in integers: tenths of a mm
+REGION_INSET = 1.0                # kept inside a measured free area: the tape measure is not exact
+ALGOS = (rectpack.MaxRectsBssf, rectpack.MaxRectsBaf, rectpack.MaxRectsBl)
+Region = tuple[float, float, float, float]      # free rectangle of a leftover sheet: x0, y0, x1, y1 from its bottom-left
+
+
 def place_label(poly: Polygon, txt: str, cap: float = 2.6, avoid: BaseGeometry | None = None) -> BaseGeometry | None:
     """Engrave-label geometry placed inside `poly` (>= 2 mm from its edge, >= 1.5 mm from `avoid`). None if no room."""
     from shapely.prepared import prep
@@ -219,27 +227,27 @@ class _Sheet(NamedTuple):
 def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: int = 2, stem: str = "folha",
                    max_sheets: int = 12, gap: float = 4.0, label: bool = True, dry: Literal[False] = False,
                    sheet_label: bool = True, caption: str = "", raster_art: bool = False,
-                   blank: Sequence[str] = ()) -> dict[str, list[str]]: ...
+                   blank: Sequence[str] = (), free: Sequence[Region] | None = None) -> dict[str, list[str]]: ...
 @overload
 def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: int = 2, stem: str = "folha",
                    max_sheets: int = 12, gap: float = 4.0, label: bool = True, *, dry: Literal[True],
                    sheet_label: bool = True, caption: str = "", raster_art: bool = False,
-                   blank: Sequence[str] = ()) -> int: ...
+                   blank: Sequence[str] = (), free: Sequence[Region] | None = None) -> int: ...
 def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: int = 2, stem: str = "folha",
                    max_sheets: int = 12, gap: float = 4.0, label: bool = True, dry: bool = False,
                    sheet_label: bool = True, caption: str = "", raster_art: bool = False,
-                   blank: Sequence[str] = ()) -> dict[str, list[str]] | int:
+                   blank: Sequence[str] = (), free: Sequence[Region] | None = None) -> dict[str, list[str]] | int:
     """parts = [(name, polygon, [LineString..], art_or_None)] (each polygon ONE valid Polygon, own frame).
     Packs on SHEET_W x SHEET_H sheets (5 mm margin, rotation allowed), writes NN_stem_K.dxf (CUT = polygon rings + lines,
     ENGRAVE = filled art + id label) and previews/*.png. Returns {file name: [part names]}.
     raster_art=True: previews still show the art, but the DXF is CUT only and the engraving goes to
     NN_stem_K_raster.png (whole sheet, 254 dpi) plus NN_stem_K_k40.svg (engrave + cut registered).
     Parts named in `blank` get no id label, and their sheet gets no FOLHA label (visible art faces).
+    free=[(x0, y0, x1, y1), ..]: use ONE leftover sheet, packing only inside these free rectangles (measured from its
+    bottom-left corner, non-overlapping); one DXF, no FOLHA label.
     Every sheet passes `dxf_preflight.check_doc` before the first file is written.
     Raises ValueError if parts do not fit `max_sheets` or a sheet fails the pre-flight; dry=True only returns the number of sheets used (no files)."""
-    import rectpack
     out_dir = Path(out_dir)
-    S = 10
     items: list[_Item] = []
     for p in parts:
         name, raw, raw_lines = p[0], p[1], list(p[2])
@@ -253,28 +261,20 @@ def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: 
         moved: list[BaseGeometry] = [poly, *lines]
         items.append(_Item(name=name, poly=poly, lines=lines, art=art,
                            w=max(g.bounds[2] for g in moved), h=max(g.bounds[3] for g in moved)))
-    bw, bh = int((SHEET_W - 2 * MARGIN + gap) * S), int((SHEET_H - 2 * MARGIN + gap) * S)
-    def pack(algo: type[rectpack.MaxRects]) -> rectpack.Packer:
-        pk = rectpack.newPacker(mode=rectpack.PackingMode.Offline, rotation=True,
-                                pack_algo=algo, sort_algo=rectpack.SORT_AREA)
-        for _ in range(max_sheets):
-            pk.add_bin(bw, bh)
-        for i, it in enumerate(items):
-            pk.add_rect(int(round((it["w"] + gap) * S)), int(round((it["h"] + gap) * S)), rid=i)
-        pk.pack()
-        return pk
-
-    # no single heuristic wins always: keep the packing that places most parts on fewest sheets (ties -> BSSF)
-    pk = min((pack(a) for a in (rectpack.MaxRectsBssf, rectpack.MaxRectsBaf, rectpack.MaxRectsBl)),
-             key=lambda p: (-len(p.rect_list()), len({r[0] for r in p.rect_list()})))
-    if len(pk.rect_list()) != len(items):
-        raise ValueError(f"parts do not fit {max_sheets} sheets")
     placed: dict[int, list[_Placement]] = {}
-    for b, x, y, w, h, rid in pk.rect_list():
-        it = items[rid]
-        ow = int(round((it["w"] + gap) * S))
-        rot = w != ow and h == ow
-        placed.setdefault(b, []).append(_Placement(it, rot, MARGIN + x / S, MARGIN + y / S))
+    if free is not None:
+        placed[0] = _pack_free(items, free, gap)
+        sheet_label = False
+    else:
+        usable = (SHEET_W - 2 * MARGIN, SHEET_H - 2 * MARGIN)
+        every_item = dict(enumerate(items))
+        # no single heuristic wins always: keep the packing that places most parts on fewest sheets (ties -> BSSF)
+        found = min((_pack(algo, every_item, usable, max_sheets, gap, (MARGIN, MARGIN)) for algo in ALGOS),
+                    key=lambda spots: (-len(spots), len({sheet for sheet, _, _ in spots})))
+        if len(found) != len(items):
+            raise ValueError(f"parts do not fit {max_sheets} sheets")
+        for sheet, _, spot in found:
+            placed.setdefault(sheet, []).append(spot)
     if dry:
         return len(placed)
 
@@ -325,6 +325,47 @@ def nest_and_write(parts: Sequence[NestPart], out_dir: Path | str, first_index: 
             write_k40_svg(path.with_name(path.stem + "_k40.svg"), art_all, outlines)
         index[path.name] = [spot.item["name"] for spot in spots]
     return index
+
+
+def _pack(algo: type[rectpack.MaxRects], items: dict[int, _Item], size: XY, bins: int, gap: float,
+          origin: XY) -> list[tuple[int, int, _Placement]]:
+    """One heuristic over `bins` areas of `size`: (bin, item id, placement) of every part that found room."""
+    pk = rectpack.newPacker(mode=rectpack.PackingMode.Offline, rotation=True, pack_algo=algo,
+                            sort_algo=rectpack.SORT_AREA)
+    for _ in range(bins):
+        pk.add_bin(int((size[0] + gap) * PACK_SCALE), int((size[1] + gap) * PACK_SCALE))
+    for i, it in items.items():
+        pk.add_rect(int(round((it["w"] + gap) * PACK_SCALE)), int(round((it["h"] + gap) * PACK_SCALE)), rid=i)
+    pk.pack()
+    out: list[tuple[int, int, _Placement]] = []
+    for b, x, y, w, h, rid in pk.rect_list():
+        it = items[rid]
+        upright = int(round((it["w"] + gap) * PACK_SCALE))
+        rot = w != upright and h == upright
+        out.append((b, rid, _Placement(it, rot, origin[0] + x / PACK_SCALE, origin[1] + y / PACK_SCALE)))
+    return out
+
+
+def _pack_free(items: Sequence[_Item], free: Sequence[Region], gap: float) -> list[_Placement]:
+    """Fill the free rectangles of a leftover sheet, largest first; raises ValueError naming what is left over."""
+    for a, b in combinations(free, 2):
+        if box(*a).intersection(box(*b)).area > 0:
+            raise ValueError(f"free areas overlap: {a} and {b}")
+    left = dict(enumerate(items))
+    spots: list[_Placement] = []
+    for x0, y0, x1, y1 in sorted(free, key=lambda r: -(r[2] - r[0]) * (r[3] - r[1])):
+        low = (max(x0 + REGION_INSET, MARGIN), max(y0 + REGION_INSET, MARGIN))
+        size = (min(x1 - REGION_INSET, SHEET_W - MARGIN) - low[0], min(y1 - REGION_INSET, SHEET_H - MARGIN) - low[1])
+        if not left or min(size) <= 0:
+            continue
+        best = max((_pack(algo, left, size, 1, gap, low) for algo in ALGOS),
+                   key=lambda found: sum(spot.item["w"] * spot.item["h"] for _, _, spot in found))
+        for _, rid, spot in best:
+            spots.append(spot)
+            del left[rid]
+    if left:
+        raise ValueError(f"parts do not fit the free areas: {', '.join(it['name'] for it in left.values())}")
+    return spots
 
 
 def _put(g: BaseGeometry, spot: _Placement) -> BaseGeometry:

@@ -23,7 +23,9 @@
 3. **ALWAYS LOOK at every new/changed part**: plot it big with the nominal outline dashed and zoom insets on tabs/windows/corners, check each tab matches its window in position/size/side and is attached to the body, and open the 3D viewer for new joints. Guards in the generator: every part ONE valid `Polygon` (tabs overlap the body ~0.5 mm before union), windows >= 4 mm from edges, inside the margin, gap between parts. Report what you looked at, not only what you computed.
 4. **ALWAYS audit the joints, unasked, after any geometry change**: `joint_audit` and/or `collide`. Base-window asserts alone once missed two collisions. Make sure a check can fail (move a part 1 mm and see it complain) before trusting it.
 5. **Sheets get mixed up**: engraved `FOLHA n/N` + caption on each, same number in the file name, one line per sheet in the delivery, state the stock size. Before regenerating anything already cut: freeze scale/dimensions, ask which sheets were cut, build a "refazer" sheet with only missing/clipped parts.
-6. Leftover stock: pack only into the free rectangles the user measures or photographs and overlay the result on the photo (no shared helper yet).
+6. Leftover stock: ask for the free rectangles (x0, y0, x1, y1 in mm from the sheet's bottom-left corner, non-overlapping) or a
+   photo, then `nest_and_write(..., free=[...])`: one DXF using only them, no FOLHA label. Check the preview (and the photo,
+   if any) before delivering; the origin in the laser software must be the same corner.
 7. Deliver to `~/Desktop/Modelagem/<Project> DXF/` (numbered files, previews, generator). Before cutting, list: measured thickness, cut order (fit-critical sheet first), assembly order.
 8. Report what was verified (previews only, no real cut) and what is assumed (thickness, kerf). Never claim a fit before a real cut.
 9. When the user says how a real piece came out, record it (`fit_log.py add`) in their words, only the fields they gave; ask for
