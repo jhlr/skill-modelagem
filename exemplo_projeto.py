@@ -3,18 +3,21 @@
     ~/.venvs/laser/bin/python exemplo_projeto.py <output folder>
 
 Copy it into the project folder and replace the parts. Order matters: outlines -> widen_windows (fit, ONE place) ->
-joint audit -> 3D collision test -> sheets (DXF + PNG previews) -> 3D viewer. Nothing is written if a check fails.
+joint audit -> art and 3D collision test -> sheets (DXF + PNG previews) -> 3D viewer. Nothing is written if a check fails.
+Each check is a function of its inputs, so a test can feed it a broken part (`autoteste.py` does).
 """
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem"))
 from shapely.affinity import translate
 from shapely.geometry import Polygon, box
+from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from assembly3d import part, write_html
-from collide import Collider
+from collide import Collider, Part
 from joint_audit import Place, audit
 from laserlib import WIN, nest_and_write, text_poly, widen_windows
 
@@ -27,6 +30,9 @@ GUS_FOOT = (5.0, 13.0)                   # bottom tab, along the gusset
 GUS_SIDE = (5.0, 15.0)                   # side tab height range, into the wall
 GUS_X0 = BASE_W / 2 - T / 2
 SLIDE = 3.0                              # base slot longer so the gusset slides its side tab into the wall
+SIDES = {"G": "P"}                       # part with a side tab -> host
+WOOD, DARK_WOOD, BURNT = "#c99a63", "#b5844f", "#3b2a18"
+EXPLODE = {"B": (0, 0, -20), "P": (0, 20, 0), "G": (0, -20, 0)}
 
 
 def outlines() -> dict[str, Polygon]:
@@ -39,27 +45,58 @@ def outlines() -> dict[str, Polygon]:
     raw = {"B": box(0, 0, BASE_W, BASE_H).difference(unary_union(slots)),
            "P": wall.difference(box(u - T / 2, GUS_SIDE[0], u + T / 2, GUS_SIDE[1])),
            "G": gusset}
-    return {name: widen_windows(poly, T, WIN) for name, poly in raw.items()}
+    out: dict[str, Polygon] = {}
+    for name, poly in raw.items():
+        assert isinstance(poly, Polygon), f"{name}: floating piece"
+        out[name] = widen_windows(poly, T, WIN)
+    return out
 
 
-def main(out: Path) -> None:
-    polys = outlines()
-    placed = {"P": Place("y", WALL_Y0, WALL_X0), "G": Place("x", GUS_X0, WALL_Y0, -1.0)}
-    report = audit(polys, placed, {"G": "P"}, t=T, win=WIN, slide=SLIDE)
-    assert not report.problems, "joint audit failed:\n  " + "\n  ".join(report.problems)
+def placements() -> dict[str, Place]:
+    return {"P": Place("y", WALL_Y0, WALL_X0), "G": Place("x", GUS_X0, WALL_Y0, -1.0)}
 
+
+def wall_art() -> BaseGeometry:
+    """Engraving on the wall, in the wall's own frame."""
     art = text_poly("EXEMPLO", 6.0, 0.0, 28.0)
-    art = translate(art, (WALL_W - art.bounds[2] - art.bounds[0]) / 2)
-    assert Polygon(polys["P"].exterior).buffer(-1.5).contains(art), "art leaves the part"
-    wood = "#c99a63"
-    parts = [part(1, "base", polys["B"], (0, 0, -T), (1, 0, 0), (0, 1, 0), (0, 0, 1), T, wood, ex=(0, 0, -20)),
-             part(2, "parede", polys["P"], (WALL_X0, WALL_Y0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), T, wood, ex=(0, 20, 0)),
-             part(3, "mao francesa", polys["G"], (GUS_X0, WALL_Y0, 0), (0, -1, 0), (0, 0, 1), (1, 0, 0), T, "#b5844f",
-                  ex=(0, -20, 0))]
-    crashes = Collider().collisions(parts)
-    assert not crashes, f"parts occupy the same place: {crashes}"
-    engraved = part(2, "parede", art, (WALL_X0, WALL_Y0 - 0.25, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.3, "#3b2a18",
-                    ex=(0, 20, 0), noedge=True)
+    return translate(art, (WALL_W - art.bounds[2] - art.bounds[0]) / 2)
+
+
+def joint_problems(polys: Mapping[str, Polygon], placed: Mapping[str, Place]) -> list[str]:
+    return audit(dict(polys), dict(placed), SIDES, t=T, win=WIN, slide=SLIDE).problems
+
+
+def art_problems(polys: Mapping[str, Polygon], art: BaseGeometry) -> list[str]:
+    return [] if Polygon(polys["P"].exterior).buffer(-1.5).contains(art) else ["art leaves the part"]
+
+
+def assemble(polys: Mapping[str, Polygon], placed: Mapping[str, Place]) -> list[Part]:
+    """The solid parts in 3D; standing parts sit exactly where the joint audit places them."""
+    parts = [part(1, "base", polys["B"], (0, 0, -T), (1, 0, 0), (0, 1, 0), (0, 0, 1), T, WOOD, ex=EXPLODE["B"])]
+    for num, name, label, color in ((2, "P", "parede", WOOD), (3, "G", "mao francesa", DARK_WOOD)):
+        o, u, v, n = placed[name].frame()
+        parts.append(part(num, label, polys[name], o, u, v, n, T, color, ex=EXPLODE[name]))
+    return parts
+
+
+def solid_problems(parts: list[Part]) -> list[str]:
+    return [f"parts {a} and {b} occupy the same place ({mm3:.0f} mm3)"
+            for (a, b), (mm3, _) in Collider().collisions(parts).items()]
+
+
+def check(polys: Mapping[str, Polygon], placed: Mapping[str, Place], art: BaseGeometry) -> list[str]:
+    """Every check, cheapest first; the 3D ones need a placement for each part, so they follow a clean joint audit."""
+    return joint_problems(polys, placed) or art_problems(polys, art) + solid_problems(assemble(polys, placed))
+
+
+def main(out: Path, polys: Mapping[str, Polygon] | None = None) -> None:
+    polys = outlines() if polys is None else polys
+    placed, art = placements(), wall_art()
+    problems = check(polys, placed, art)
+    assert not problems, "checks failed:\n  " + "\n  ".join(problems)
+    parts = assemble(polys, placed)
+    engraved = part(2, "parede", art, (WALL_X0, WALL_Y0 - 0.25, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.3, BURNT,
+                    ex=EXPLODE["P"], noedge=True)
 
     out.mkdir(parents=True, exist_ok=True)
     sheets = nest_and_write([("B", polys["B"], [], None), ("P", polys["P"], [], art), ("G", polys["G"], [], None)],
@@ -67,6 +104,7 @@ def main(out: Path) -> None:
     legend = [[1, "base", "01", "mesa", "recebe as abas", "ok"], [2, "parede", "01", "atras", "abas para baixo", "ok"],
               [3, "mao francesa", "01", "meio", "desce na fenda e desliza para a parede", "ok"]]
     write_html(out / "montagem_3d.html", "Exemplo", [*parts, engraved], legend, [190, -90, 120], [BASE_W / 2, BASE_H / 2, 10])
+    report = audit(dict(polys), placed, SIDES, t=T, win=WIN, slide=SLIDE)
     print(f"joint audit ok: {report.tabs} tabs, {report.windows} windows; no 3D collision; sheets: {sheets}")
 
 

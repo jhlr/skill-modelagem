@@ -7,6 +7,7 @@ description: Workflow for physical modelling and fabrication, laser-cut MDF/acry
 
 This folder is self-contained: every shared tool lives here and one file owns each job. Run the tools, don't rewrite them.
 Start a new laser project by copying `exemplo_projeto.py`.
+After changing anything in this folder, run the self-test and the type check (below).
 
 ## Tools in this folder
 | File | Job |
@@ -22,6 +23,7 @@ Start a new laser project by copying `exemplo_projeto.py`.
 | `exemplo_projeto.py <outdir>` | runnable example of the whole laser pipeline (DXF, previews, viewer, checks) |
 | `robot_parts.py` | catalog of bought robot parts with sources (`PARTS`, `volume`, `holes`, `to_measure`) |
 | `exemplo_robo.py <outdir>` | runnable example of a robot assembly from the catalog |
+| `autoteste.py` | self-test: both examples run clean and every check complains about a broken input; exit 1 if one stays quiet |
 | `exemplo_montagem_3d.html` | demo viewer (output of `exemplo_projeto.py`; output only, never edit) |
 
 ## Setup (this Mac)
@@ -30,6 +32,10 @@ Start a new laser project by copying `exemplo_projeto.py`.
 - Scripts import from a project with `sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem"))`.
 - `render3d.py` and the viewer need Google Chrome / a browser plus network (three.js from a CDN).
 - G-code sending needs `pyserial`: the app uses `~/.venvs/seguidor`.
+- Self-test (from this folder; no printer, writes only to a temporary folder): `~/.venvs/laser/bin/python -B autoteste.py`.
+  A new check gets a case there, with the broken input that makes it complain.
+- Type check (strict, `mypy.ini`; `uv` fetches mypy and the stubs, nothing is added to the venv):
+  `uv run --no-project --python ~/.venvs/laser/bin/python --with-requirements requirements.txt --with-requirements requirements-dev.txt mypy`
 - Slicer: Creality Slicer (`open -a "Creality Slicer" *.stl`). OpenSCAD: below.
 
 ## Start here: the idea and the measurements (new object, before any geometry)
