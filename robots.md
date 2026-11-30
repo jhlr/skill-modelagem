@@ -16,5 +16,8 @@ Start from `exemplo_robo.py`.
 ### Layout and checks
 - Every bought part is a volume or outline with `material="bought"`; holes in plates come from the same catalog entry (`holes`).
 - Add what datasheets leave out: wires, connector plugs, battery swap room, tool access, the disc a wheel or caster sweeps, the range of a moving arm (`Collider(spinning=...)`, or an envelope part used only by the checks).
-- Run `Collider` with one owner per part (parts of the same owner are never crossed: a check with a single owner proves nothing). Assert function too: wheels touch the ground and nothing else does, sensor heights, sensor line of sight, size limit of the rules, centre of mass over the wheels (judged, not computed).
-- Deliver the exploded viewer, the assembly order, the shopping list with links, and `to_measure(keys)`: the user measures those before anything is cut.
+- Run `Collider` with one owner per part (parts of the same owner are never crossed: a check with a single owner proves nothing). Assert function too: wheels touch the ground and nothing else does, sensor heights, sensor line of sight, size limit of the rules, centre of mass over the wheels (`bom.report(support=...)`, only once every mass is known).
+- Deliver the exploded viewer, the assembly order, `to_measure(keys)` (the user measures those before anything is cut) and
+  `bom.to_text(bom.report(parts, keys, densities, support))`: shopping list with links, mass, centre of mass, current, battery.
+- The catalog starts with no mass or current values: record them in `robot_parts.py` with `data_source` (datasheet opened and
+  read, or weighed/measured with the date). Densities are measured (weigh an offcut). Never fill a gap with a typical value.

@@ -25,6 +25,12 @@ class Bought(NamedTuple):
     dims: dict[str, float]               # "x", "y", "z" = envelope; other names are explained in `note`
     note: str = ""
     holes: tuple[XY, ...] = ()           # mounting holes, in the frame the note gives
+    # for `bom`: None = nobody recorded it. Any value above zero needs data_source (datasheet link, or "pesado/medido" + date)
+    mass_g: float | None = None
+    current_ma: float | None = None      # typical draw in use; 0 for passive parts
+    peak_ma: float | None = None         # stall or start; 0 for passive parts
+    capacity_mah: float | None = None    # batteries
+    data_source: str = ""
 
     def face(self) -> XY:
         return self.dims["x"], self.dims["y"]
@@ -39,7 +45,7 @@ PARTS: dict[str, Bought] = {
                        {"x": 18.8, "y": 70.0, "z": 22.5, "axle_from_end": 11.0, "screw_from_axle": 20.6, "screw_half_gap": 8.75},
                        "yellow gear motor; axle_from_end (axle to the short end) has no recorded source: MEDIR"),
     "tt_wheel_65": Bought("page", "https://handsontec.com/index.php/product/65mm-yellow-rim-rubber-wheel-for-robotics-car-2-pcs/",
-                          {"diameter": 65.0, "width": 26.6}, "yellow rim rubber wheel"),
+                          {"diameter": 65.0, "width": 26.6}, "yellow rim rubber wheel", current_ma=0, peak_ma=0),
     "sts3215": Bought("datasheet", "https://files.seeedstudio.com/products/Feetech/108090023_STS3215-C001_Datasheet.pdf",
                       {"x": 35.0, "y": 45.2, "z": 24.8}, "lying on its side; datasheet width is 24.7, 24.8 keeps a margin"),
     "mg996r": Bought("page", "https://towerpro.com.tw/product/mg996r/", {"x": 20.0, "y": 40.7, "z": 42.9}, "ears not included"),
@@ -47,16 +53,21 @@ PARTS: dict[str, Bought] = {
                    {"x": 12.2, "y": 32.4, "z": 31.0}, "with ears and shaft"),
     "caster_swivel": Bought("page", "https://www.handsontec.com/dataspecs/robotics/caster%20wheels.pdf",
                             {"x": 38.0, "y": 32.0, "z": 33.0, "hole_gap_x": 30.0, "hole_gap_y_min": 23.0, "hole_gap_y_max": 24.0},
-                            "x, y = mounting plate, z = total height (listings 30 to 33); sources disagree on hole_gap_y"),
+                            "x, y = mounting plate, z = total height (listings 30 to 33); sources disagree on hole_gap_y",
+                            current_ma=0, peak_ma=0),
     "bearing_61812": Bought("search", "https://uk.rs-online.com/web/p/ball-bearings/2076977",
-                            {"outer": 78.0, "inner": 60.0, "z": 10.0}, "deep groove ball bearing, catalogue size"),
+                            {"outer": 78.0, "inner": 60.0, "z": 10.0}, "deep groove ball bearing, catalogue size",
+                            current_ma=0, peak_ma=0),
     # ---- power ----
     "battery_4xaa_open": Bought("page", "https://www.pololu.com/product/1153/specs", {"x": 63.0, "y": 58.0, "z": 16.0},
-                                "open holder, largest of three listings; the one with lid and switch is bigger"),
+                                "open holder, largest of three listings; the one with lid and switch is bigger",
+                                current_ma=0, peak_ma=0),
     "lipo_2s": Bought("search", "https://hobbyking.com/en_us/turnigy-1500mah-2s-25c-lipoly-battery.html",
-                      {"x": 73.0, "y": 36.0, "z": 19.0}, "1000 to 1500 mAh, largest of four listings, no wires"),
+                      {"x": 73.0, "y": 36.0, "z": 19.0}, "1000 to 1500 mAh, largest of four listings, no wires",
+                      current_ma=0, peak_ma=0),
     "switch_kcd11": Bought("search", "https://probots.co.in/rocker-switch-mini-on-off-spst-2-pin-kcd11.html",
-                           {"x": 9.0, "y": 13.5}, "panel cut-out; listings 8-10.5 x 12-15: MEDIR"),
+                           {"x": 9.0, "y": 13.5}, "panel cut-out; listings 8-10.5 x 12-15: MEDIR",
+                           current_ma=0, peak_ma=0),
     # ---- boards ----
     "arduino_uno": Bought("datasheet", "https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf",
                           {"x": 53.4, "y": 68.6, "z": 1.6}, "holes: x from the digital-pin edge, y from the USB end",

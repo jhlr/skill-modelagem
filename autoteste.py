@@ -28,6 +28,7 @@ from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 import assembly3d
+import bom
 import caixa
 import converter
 import dxf_preflight
@@ -43,7 +44,7 @@ from collide import Collider, corners
 from joinery import Joint, joint_problems
 from joint_audit import Place
 from laserlib import SHEET, NestPart, emit_engrave, make_coupon, nest_and_write, new_doc, rect
-from robot_parts import holes
+from robot_parts import Bought, holes
 
 
 class Case(NamedTuple):
@@ -536,11 +537,51 @@ def leftover_quiet(workdir: Path) -> list[str]:
     return outside if len(cuts) == 3 else [f"expected 3 parts on the leftover sheet, found {len(cuts)}"]
 
 
+def toy_catalog(source: str = "pesado", mass: float | None = 100.0) -> dict[str, Bought]:
+    return {"cell": Bought("page", "", {"x": 10.0, "y": 10.0, "z": 10.0}, mass_g=mass, current_ma=0, peak_ma=0,
+                           capacity_mah=1000, data_source=source),
+            "motor": Bought("page", "", {"x": 10.0, "y": 10.0, "z": 10.0}, mass_g=50.0, current_ma=200, peak_ma=900,
+                            data_source=source)}
+
+
+def toy_assembly() -> list[dict[str, object]]:
+    def at(num: int, label: str, x: float) -> dict[str, object]:
+        return part(num, label, box(0, 0, 10, 10), (x, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), 10, "#fff", material="bought")
+    plate = part(4, "base", box(0, 0, 100, 10), (0, 0, -10), (1, 0, 0), (0, 1, 0), (0, 0, 1), 10, "#fff")
+    return [at(1, "cell", 0), at(2, "motor", 90), at(3, "motor", 90), plate]
+
+
+def bom_cases(workdir: Path) -> Iterator[Case]:
+    def found(**changes: object) -> list[str]:
+        catalog = toy_catalog(str(changes.get("source", "pesado")), None if "no_mass" in changes else 100.0)
+        r = bom.report(toy_assembly(), densities={} if "no_density" in changes else {"mdf": 1.0},
+                       support=[(0, 0), (20, 0), (20, 10), (0, 10)] if "support" in changes else (), catalog=catalog)
+        return r.problems + [f"MEDIR {m}" for m in r.missing]
+
+    yield Case("part without a mass", lambda: found(no_mass=True), "MEDIR massa de cell")
+    yield Case("plate without a density", lambda: found(no_density=True), "MEDIR densidade de mdf")
+    yield Case("value without a source", lambda: found(source=""), "sem fonte")
+    yield Case("centre of mass outside the support", lambda: found(support=True), "fora do apoio")
+    yield Case("label not in the catalog", lambda: bom.report(toy_assembly(), catalog={}).problems, "not in the catalog")
+
+
+def bom_quiet(workdir: Path) -> list[str]:
+    """100 g at x 5, two 50 g at x 95, a 10 g plate at x 50: totals, centre, current and battery time."""
+    r = bom.report(toy_assembly(), densities={"mdf": 1.0}, support=[(0, 0), (100, 0), (100, 10), (0, 10)],
+                   catalog=toy_catalog())
+    centre = r.centre[0] if r.centre else 0.0
+    got = (round(r.mass_g), round(centre), r.current_ma, r.peak_ma, r.hours, r.problems, r.missing)
+    want: tuple[object, ...] = (210, 50, 400, 1800, 2.5, [], [])
+    return [] if got == want else [f"bill of materials: got {got}, expected {want}"]
+
+
 SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, print_cases,
                                                     fit_cases, robot_cases, file_cases,
                                                     box_cases, mesh_cases,
-                                                    convert_cases, leftover_cases)
-QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet, leftover_quiet)
+                                                    convert_cases, leftover_cases,
+                                                    bom_cases)
+QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet, leftover_quiet,
+                                               bom_quiet)
 
 
 def main() -> int:

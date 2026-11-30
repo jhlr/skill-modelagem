@@ -3,7 +3,7 @@
     ~/.venvs/laser/bin/python exemplo_robo.py <output folder>
 
 Shows the order: parts from the catalog -> plate holes from the same data -> collision test -> ground check -> viewer ->
-list of what to measure. The motors are only placed, not fastened: it is a layout study, not a cutting file.
+shopping list / mass / current report and list of what to measure. The motors are only placed, not fastened: it is a layout study, not a cutting file.
 """
 import sys
 from collections.abc import Sequence
@@ -14,6 +14,7 @@ from shapely.geometry import Point, box
 from shapely.ops import unary_union
 
 from assembly3d import part, write_html
+from bom import report, to_text
 from collide import Collider, Part, corners
 from robot_parts import PARTS, holes, to_measure, volume
 
@@ -71,6 +72,7 @@ def main(out: Path, parts: list[Part] | None = None) -> None:
                [DECK_W / 2, DECK_L / 2, -5])
     print(f"no collision; belly {belly(parts):.1f} mm above the ground. Measure before cutting:")
     print("\n".join(f"- {line}" for line in to_measure(USED)))
+    print(to_text(report(parts, keys={"wheel": "tt_wheel_65"})))
 
 
 if __name__ == "__main__":

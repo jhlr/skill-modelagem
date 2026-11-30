@@ -45,6 +45,7 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 | `imprimir_gcode.py` + `gcode_app/` | send a G-code to the printer over USB; Mac app and Finder quick action |
 | `exemplo_projeto.py <outdir>` | runnable example of the whole laser pipeline (DXF, previews, viewer, checks) |
 | `robot_parts.py` | catalog of bought robot parts with sources (`PARTS`, `volume`, `holes`, `to_measure`) |
+| `bom.py` | shopping list, mass, centre of mass, current and battery time of an assembly; gaps listed as MEDIR |
 | `exemplo_robo.py <outdir>` | runnable example of a robot assembly from the catalog |
 | `autoteste.py` | self-test: both examples run clean and every check complains about a broken input; exit 1 if one stays quiet |
 | `exemplo_montagem_3d.html` | demo viewer (output of `exemplo_projeto.py`; output only, never edit) |
