@@ -29,6 +29,7 @@ from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 import assembly3d
+import assembly_order
 import bom
 import caixa
 import converter
@@ -42,6 +43,7 @@ import fit_log
 import render3d
 import stl_bbox
 from assembly3d import mesh, part
+from assembly_order import Move
 from collide import Collider, corners
 from joinery import Joint, joint_problems
 from joint_audit import Place
@@ -591,9 +593,34 @@ def manual_cases(workdir: Path) -> Iterator[Case]:
         return [f"wrote {pdf}"] if pdf.exists() else out
 
     good = caixa.steps(made)
-    yield Case("part left out of the manual", lambda: found(good[:-1]), "is in no step")
-    yield Case("part mounted twice", lambda: found([*good, good[-1]]), "is in two steps")
-    yield Case("step with an unknown part", lambda: found([*good, manual.Step("x", (99,))]), "does not exist")
+    yield Case("part left out of the manual", lambda: found(good[:-1]), "is never mounted")
+    yield Case("part mounted twice", lambda: found([*good, good[-1]]), "is mounted twice")
+    yield Case("step with an unknown part", lambda: found([*good, manual.Step("x", (Move((99,)),))]), "does not exist")
+
+
+def order_cases(workdir: Path) -> Iterator[Case]:
+    parts = proj.assemble(proj.outlines(), proj.placements())
+    base, wall, gusset = proj.MOVES
+
+    def found(*moves: Move) -> list[str]:
+        return assembly_order.order_problems(parts, moves)
+
+    yield Case("gusset straight down", lambda: found(base, wall, Move((3,), ((0, 0, 20),))), "hits parede")
+    yield Case("path that starts inside the wall", lambda: found(base, wall, Move((3,), ((0, 0, 0.5),))), "hits parede")
+    yield Case("wall after the gusset", lambda: found(base, Move((3,), gusset.path), wall), "hits mao francesa")
+    yield Case("move without a path", lambda: found(base, Move((2,)), gusset), "no path")
+    yield Case("segment of zero length", lambda: found(base, Move((2,), ((0, 0, 20), (0, 0, 0))), gusset), "zero length")
+    yield Case("part never mounted", lambda: found(base, wall), "is never mounted")
+    made = caixa.build(caixa.BoxSpec(80, 60, 40))
+    front, left, right, back, bottom, lid = (move for step in caixa.steps(made) for move in step.moves)
+    walls = joinery.solids(made.plates, made.outlines)
+    late = [front, back, Move(left.parts, ((0, 0, 40),)), right, bottom, lid]
+    yield Case("box side dropped in after front and back",
+               lambda: assembly_order.order_problems(walls, late), "esquerda hits")
+    stl = triangle_stl(workdir / "order.stl")
+    shown = [mesh(1, "peca", stl, "#888888", (0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1))]
+    yield Case("mesh in the assembly order", lambda: raised(
+        lambda: assembly_order.order_problems(shown, [Move((1,))]), ValueError), "no assembly test for STL")
 
 
 def manual_quiet(workdir: Path) -> list[str]:
@@ -608,7 +635,8 @@ SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases
                                                     fit_cases, robot_cases, file_cases,
                                                     box_cases, mesh_cases,
                                                     convert_cases, leftover_cases,
-                                                    bom_cases, manual_cases)
+                                                    bom_cases, manual_cases,
+                                                    order_cases)
 QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet, leftover_quiet,
                                                bom_quiet, manual_quiet)
 

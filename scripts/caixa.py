@@ -16,6 +16,7 @@ from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 from assembly3d import part, write_html
+from assembly_order import Move, order_problems
 from collide import Collider
 from joinery import MIN_EDGE, Joint, Plate, cut_joints, joint_problems, solids
 from laserlib import nest_and_write, text_poly
@@ -28,6 +29,7 @@ TWO_TABS_FROM = 4 * TAB              # edge length from which a second tab fits 
 MIN_INNER = TAB + 2 * MIN_EDGE       # shorter than this, a tab leaves no body around it
 MIN_HEIGHT = 2 * MIN_EDGE + 8.0      # the side tab needs its window MIN_EDGE from the top and bottom of front and back
 BURNT = "#3b2a18"
+PULL = 25.0                          # mm a part is shown away from its place (viewer and manual)
 COLORS = {"frente": "#c99a63", "tras": "#c99a63", "esquerda": "#b5844f", "direita": "#b5844f", "fundo": "#a9763f",
           "tampa": "#d8ad78"}
 
@@ -95,7 +97,10 @@ def check(made: Box, art: Mapping[str, BaseGeometry]) -> list[str]:
         elif not Polygon(made.outlines[name].exterior).buffer(-1.5).contains(drawing):
             problems.append(f"{name}: art leaves the part")
     clashes = Collider().collisions(solids(made.plates, made.outlines))
-    return problems + [f"{a} and {b} occupy the same place ({mm3:.0f} mm3)" for (a, b), (mm3, _) in clashes.items()]
+    if clashes:
+        return problems + [f"{a} and {b} occupy the same place ({mm3:.0f} mm3)" for (a, b), (mm3, _) in clashes.items()]
+    moves = [move for step in steps(made) for move in step.moves]
+    return problems + order_problems(solids(made.plates, made.outlines), moves)
 
 
 def write(made: Box, out: Path, art: Mapping[str, BaseGeometry] | None = None) -> dict[str, list[str]]:
@@ -107,13 +112,13 @@ def write(made: Box, out: Path, art: Mapping[str, BaseGeometry] | None = None) -
     out.mkdir(parents=True, exist_ok=True)
     sheets = nest_and_write([(name, poly, [], art.get(name)) for name, poly in made.outlines.items()],
                             out, first_index=1, stem="caixa", caption="CAIXA", label=False)
-    parts = solids(made.plates, made.outlines, COLORS, explode=25.0)
+    parts = solids(made.plates, made.outlines, COLORS, explode=PULL)
     for number, (name, plate) in enumerate(made.plates.items(), 1):
         if name in art:
             n = plate.normal
             face = [plate.origin[i] + plate.t * n[i] for i in range(3)]
             parts.append(part(number, name, art[name], face, plate.u, plate.v, n, 0.3, BURNT,
-                              ex=[25.0 * c for c in n], noedge=True))
+                              ex=[PULL * c for c in n], noedge=True))
     legend = [[num, name, "01", "", "", "ok"] for num, name in enumerate(made.plates, 1)]
     write_html(out / "montagem_3d.html", _title(made), parts, legend, *_camera(made))
     return sheets
@@ -130,19 +135,24 @@ def _camera(made: Box) -> tuple[list[float], list[float]]:
 
 
 def steps(made: Box) -> list[Step]:
-    """The assembly order of the module docstring, by part number."""
+    """The assembly order of the module docstring: the one description that is checked and printed."""
     number = {name: num for num, name in enumerate(made.plates, 1)}
+
+    def move(name: str, *path: tuple[float, float, float]) -> Move:
+        return Move((number[name],), path)
+
     out = [Step("Encaixe as abas das duas laterais nas janelas da frente e de trás.",
-                tuple(number[n] for n in ("frente", "tras", "esquerda", "direita"))),
-           Step("Desça o conjunto sobre o fundo, com todas as abas nas janelas.", (number["fundo"],))]
+                (move("frente"), move("esquerda", (0, PULL, 0)), move("direita", (0, PULL, 0)),
+                 move("tras", (0, 2 * PULL, 0)))),
+           Step("Desça o conjunto sobre o fundo, com todas as abas nas janelas.", (move("fundo", (0, 0, -PULL)),))]
     if made.spec.lid:
-        out.append(Step("Encaixe a tampa por cima.", (number["tampa"],)))
+        out.append(Step("Encaixe a tampa por cima.", (move("tampa", (0, 0, PULL)),)))
     return out
 
 
 def manual(made: Box, pdf: Path) -> int:
     """PDF assembly manual; returns the number of pages."""
-    return write_manual(pdf, _title(made), solids(made.plates, made.outlines, COLORS, explode=25.0), steps(made),
+    return write_manual(pdf, _title(made), solids(made.plates, made.outlines, COLORS, explode=PULL), steps(made),
                         *_camera(made))
 
 

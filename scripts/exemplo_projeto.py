@@ -3,7 +3,7 @@
     ~/.venvs/laser/bin/python exemplo_projeto.py <output folder>
 
 Copy it into the project folder and replace the parts. Order matters: outlines -> widen_windows (fit, ONE place) ->
-joint audit -> art and 3D collision test -> sheets (DXF + PNG previews) -> 3D viewer. Nothing is written if a check fails.
+joint audit -> art, 3D collision test and assembly order -> sheets (DXF + PNG previews) -> 3D viewer. Nothing is written if a check fails.
 Each check is a function of its inputs, so a test can feed it a broken part (`autoteste.py` does).
 """
 import sys
@@ -17,6 +17,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from assembly3d import part, write_html
+from assembly_order import Move, order_problems
 from collide import Collider, Part
 from joint_audit import Place, audit
 from laserlib import WIN, nest_and_write, text_poly, widen_windows
@@ -31,6 +32,9 @@ GUS_SIDE = (5.0, 15.0)                   # side tab height range, into the wall
 GUS_X0 = BASE_W / 2 - T / 2
 SLIDE = 3.0                              # base slot longer so the gusset slides its side tab into the wall
 SIDES = {"G": "P"}                       # part with a side tab -> host
+MOVES = (Move((1,)),                                          # base on the table
+         Move((2,), ((0, 0, 20),)),                           # wall down into the base
+         Move((3,), ((0, -SLIDE, 20), (0, -SLIDE, 0))))       # gusset down into the long slot, then into the wall
 WOOD, DARK_WOOD, BURNT = "#c99a63", "#b5844f", "#3b2a18"
 EXPLODE = {"B": (0, 0, -20), "P": (0, 20, 0), "G": (0, -20, 0)}
 
@@ -86,7 +90,11 @@ def solid_problems(parts: list[Part]) -> list[str]:
 
 def check(polys: Mapping[str, Polygon], placed: Mapping[str, Place], art: BaseGeometry) -> list[str]:
     """Every check, cheapest first; the 3D ones need a placement for each part, so they follow a clean joint audit."""
-    return joint_problems(polys, placed) or art_problems(polys, art) + solid_problems(assemble(polys, placed))
+    problems = joint_problems(polys, placed)
+    if problems:
+        return problems
+    parts = assemble(polys, placed)
+    return art_problems(polys, art) + (solid_problems(parts) or order_problems(parts, MOVES))
 
 
 def main(out: Path, polys: Mapping[str, Polygon] | None = None) -> None:
@@ -105,7 +113,7 @@ def main(out: Path, polys: Mapping[str, Polygon] | None = None) -> None:
               [3, "mao francesa", "01", "meio", "desce na fenda e desliza para a parede", "ok"]]
     write_html(out / "montagem_3d.html", "Exemplo", [*parts, engraved], legend, [190, -90, 120], [BASE_W / 2, BASE_H / 2, 10])
     report = audit(dict(polys), placed, SIDES, t=T, win=WIN, slide=SLIDE)
-    print(f"joint audit ok: {report.tabs} tabs, {report.windows} windows; no 3D collision; sheets: {sheets}")
+    print(f"joint audit ok: {report.tabs} tabs, {report.windows} windows; no 3D collision, assembly order ok; sheets: {sheets}")
 
 
 if __name__ == "__main__":

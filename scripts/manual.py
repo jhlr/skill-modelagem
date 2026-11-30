@@ -1,20 +1,22 @@
 """Assembly manual (PDF, A4): a cover with the parts list, then one page per step rendered from the 3D parts.
 
-    write_manual(out / "manual.pdf", "Caixa", parts, [Step("Encaixe ...", (1, 2)), ...], cam_pos, cam_target)
+    steps = [Step("Apoie a base.", (Move((1,)),)), Step("Encaixe ...", (Move((2,), ((0, 0, 20),)),))]
+    write_manual(out / "manual.pdf", "Caixa", parts, steps, cam_pos, cam_target)
 
-Each step shows what is already mounted plus its new parts, in orange and pulled out along their `ex` offset. Every part
-number belongs to exactly one step. The order is yours to prove: nothing here checks that a step can really be done.
+Each step shows what is already mounted plus its new parts, in orange, at the start of their path. The moves are the one
+description of the assembly: `assembly_order` proves them and a manual with an impossible move is not written.
 Needs Google Chrome and network access (`render3d`).
 """
 import tempfile
 import textwrap
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import NamedTuple, cast
 
 from PIL import Image, ImageDraw, ImageFont
 
 from assembly3d import write_html
+from assembly_order import Move, order_problems
 from collide import Part
 from laserlib import FONT
 from render3d import shoot
@@ -28,19 +30,15 @@ Render = Callable[[Path, Path, float], None]
 
 class Step(NamedTuple):
     text: str
-    adds: tuple[int, ...]            # part numbers mounted in this step
+    moves: tuple[Move, ...]          # what is mounted in this step, in order
+
+    @property
+    def adds(self) -> tuple[int, ...]:
+        return tuple(n for move in self.moves for n in move.parts)
 
 
 def _render(html: Path, png: Path, explode: float) -> None:
     shoot(html, png, explode=explode, light=True)
-
-
-def problems(parts: Sequence[Part], steps: Sequence[Step]) -> list[str]:
-    numbers = {cast(int, p["num"]) for p in parts}
-    used = [n for step in steps for n in step.adds]
-    out = [f"part {n} is in no step" for n in sorted(numbers - set(used))]
-    out += [f"part {n} is in two steps" for n in sorted({n for n in used if used.count(n) > 1})]
-    return out + [f"step uses part {n}, which does not exist" for n in sorted(set(used) - numbers)]
 
 
 def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -64,9 +62,9 @@ def _page(title: str, lines: Sequence[str], picture: Path | None = None) -> Imag
 
 
 def write_manual(pdf: Path, title: str, parts: Sequence[Part], steps: Sequence[Step], cam_pos: Sequence[float],
-                 cam_target: Sequence[float], render: Render = _render) -> int:
-    """Returns the number of pages. Raises ValueError, writing nothing, if the steps do not match the parts."""
-    found = problems(parts, steps)
+                 cam_target: Sequence[float], render: Render = _render, allowed: Iterable[set[str]] = ()) -> int:
+    """Returns the number of pages. Raises ValueError, writing nothing, if a part is left out or a move cannot be made."""
+    found = order_problems(parts, [move for step in steps for move in step.moves], allowed)
     if found:
         raise ValueError("manual steps are wrong:\n  " + "\n  ".join(found))
     names: dict[int, str] = {}
@@ -76,8 +74,9 @@ def write_manual(pdf: Path, title: str, parts: Sequence[Part], steps: Sequence[S
     with tempfile.TemporaryDirectory(prefix="manual-") as folder:
         mounted: set[int] = set()
         for number, step in enumerate(steps, 1):
+            start = {n: list(move.path[0]) if move.path else [0, 0, 0] for move in step.moves for n in move.parts}
             shown = [p | ({"color": NEW} if p["num"] in step.adds and not p.get("noedge") else {})
-                     | ({} if p["num"] in step.adds else {"ex": [0, 0, 0]})
+                     | {"ex": start.get(p["num"], [0, 0, 0])}
                      for p in parts if p["num"] in mounted or p["num"] in step.adds]
             html, png = Path(folder) / f"{number}.html", Path(folder) / f"{number}.png"
             write_html(html, title, shown, [], cam_pos, cam_target)

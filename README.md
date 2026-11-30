@@ -6,6 +6,25 @@ One polygon feeds the DXF, the joint audit, the 3D collision test and an interac
 Written for one workshop on macOS: sheet size, material thickness, laser behaviour, printer (Ender-3 S1) and paths are
 that workshop's. Check them against yours before cutting or printing. Some comments and all part names are in Portuguese.
 
+## What it does
+
+| Area | Capability | Script in `scripts/` |
+|---|---|---|
+| Laser | DXF sheets with outlined text, art, raster engraving, fit compensation, nesting (leftover stock too) and previews | `laserlib.py` |
+| Laser | Pre-flight of the final DXF: open geometry, double cuts, sheet limits, windows too close to an edge | `dxf_preflight.py` |
+| Laser | Closed-window box from its inner sizes, no finger joints and no glue | `caixa.py` |
+| Joints | A joint declared once cuts the window and adds the tab; audit of every tab against its window | `joinery.py`, `joint_audit.py` |
+| Assembly | 3D collision test between parts | `collide.py` |
+| Assembly | Assembly order: sweeps each part along its path and reports what blocks it | `assembly_order.py` |
+| Assembly | Interactive 3D viewer, PNG renders and a step-by-step PDF manual | `assembly3d.py`, `render3d.py`, `manual.py` |
+| 3D printing | STL sizes; conversion between flat printed parts and laser sheets, with a process recommendation | `stl_bbox.py`, `converter.py` |
+| 3D printing | G-code pre-flight (temperatures, print volume) and USB printing | `imprimir_gcode.py` |
+| Robots | Catalog of bought parts with sources; shopping list, mass, centre of mass, current and battery time | `robot_parts.py`, `bom.py` |
+| Records | Log of how joints came out on real cuts and prints (starts empty) | `fit_log.py` |
+
+The checks are digital: a design that passes them has not been proven on a real cut or print. `scripts/autoteste.py` feeds
+each check a broken input and fails if it stays quiet.
+
 ## Install
 ```bash
 git clone https://github.com/jhlr/skill-modelagem ~/.claude/skills/modelagem

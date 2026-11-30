@@ -15,7 +15,7 @@ then update the "Status" here. An empty log means nothing was recorded, not that
 |---|---|---|---|
 | **Aba em janela** (tab and window) | tab goes through a rectangular window and ends flush | window short side = `WIN`, tab length = `T`, window >= 4 mm from any edge | cut: snug press fit. The default |
 | **Plaquinha em pé** (standing plaque) | two bottom tabs into a separate flat foot | tabs 24 wide, foot 140 x 40 | designed for plaques; cut result not recorded |
-| **Aba lateral que desliza** (slide-in gusset) | part drops into a longer base slot, then slides its side tab into a wall window | base slot = tab + 3 mm | passes `joint_audit` (`exemplo_projeto.py`); not confirmed on a cut |
+| **Aba lateral que desliza** (slide-in gusset) | part drops into a longer base slot, then slides its side tab into a wall window | base slot = tab + 3 mm | passes `joint_audit` and `assembly_order` (`exemplo_projeto.py`); not confirmed on a cut |
 | **Aba com cunha** (through tab + wedge) | tab crosses the plate, a tapered wedge through a window in the tab locks it from behind; removable | tab width 13 = wedge 5 + 4 each side; tab length `T + T + 4`; wedge 4.6 to 5.4 taper, 16 long, head 9 x 4; two tabs 24 apart | digital only, never cut (modular robot chassis) |
 | **Travessa** (bridge) | spacer between two plates one pitch apart, flush tabs on both ends, the base holds the plates | length = pitch - `T` | digital only |
 | **Peça travada pelas vizinhas** (captured plate) | a plate has tabs into all the parts around it, instead of a ledge | as tab and window | design rule; check the assembly order |
@@ -33,7 +33,7 @@ then update the "Status" here. An empty log means nothing was recorded, not that
 ### Declare the joint once
 New designs use `joinery`: `Plate` (bare body + 3D frame) and `Joint(guest, host, at, width)`; `cut_joints` draws both sides
 and applies the fit, `joint_problems` checks the final outlines. Then run `collide.Collider` on `solids(...)`: a tab through
-solid material shows up only there. `caixa.py` is the worked case (box; digital only, never cut). Assembly order is still yours.
+solid material shows up only there. `caixa.py` is the worked case (box; digital only, never cut). Then prove the assembly order (`assembly_order`; `caixa.steps` is the worked case).
 
 ### Checking a laser joint
 1. `widen_windows(poly, T, WIN)` once, for every part; oblique slots and round holes get `+ (WIN - T)` by hand, and guards that

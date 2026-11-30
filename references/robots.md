@@ -1,7 +1,7 @@
 # Robots
 
 ## Robot assembly
-Order: idea and concept (`intake.md`), exact parts, dimensions from the web, layout, checks, viewer, measure list, only then cutting files.
+Order: idea and concept (`intake.md`), exact parts, dimensions from the web, layout, checks (collision, assembly order), viewer, measure list, only then cutting files.
 Start from `exemplo_robo.py`.
 
 ### Part dimensions from the web

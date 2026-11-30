@@ -8,7 +8,8 @@
 A part's owner is its `group` key, or its `num` when it has none; parts of one owner never collide. Pass only solid parts
 (no `noedge` art). Parts whose label is in `spinning` rotate: they fill their whole outline, holes included. `allowed` lists
 label pairs that may interpenetrate (a wedge locked inside its pin). Overlaps below `min_volume` mm3 are ignored.
-STL parts (`assembly3d.mesh`) are refused. Not covered: cables, clearances, assembly order, strength; interferences smaller than a voxel can be missed.
+STL parts (`assembly3d.mesh`) are refused. Not covered: cables, clearances, assembly order
+(`assembly_order`), strength; interferences smaller than a voxel can be missed.
 Needs numpy and shapely >= 2.
 """
 import json
@@ -51,21 +52,29 @@ def corners(p: Part) -> Vec:
     return np.concatenate([flat, flat + t * n])
 
 
+def inside(p: Part, points: Vec) -> npt.NDArray[np.bool_]:
+    """Which world points (N x 3) lie in the material of the part."""
+    o, u, v, n, t = frame(p)
+    rel = points - o
+    depth = rel @ n
+    keep = (depth > 0) & (depth < t)
+    a, b = (rel @ u)[keep], (rel @ v)[keep]
+    hit = np.zeros(len(a), dtype=bool)
+    for shape in cast(list[Shape], p["shape"]):
+        hit |= shapely.contains_xy(Polygon(shape["ext"], shape["holes"]).buffer(-0.05), a, b)
+    out = np.zeros(len(points), dtype=bool)
+    out[keep] = hit
+    return out
+
+
 @cache
 def _rasterize(geometry: str, voxel: float) -> Voxels:
     p: Part = json.loads(geometry)
-    o, u, v, n, t = frame(p)
     c = corners(p)
     lo, hi = np.floor(c.min(0) / voxel).astype(int), np.ceil(c.max(0) / voxel).astype(int)
     grid = np.stack(np.meshgrid(*(np.arange(a, b) for a, b in zip(lo, hi)), indexing="ij"), -1).reshape(-1, 3)
-    rel = (grid + 0.5) * voxel - o
-    depth = rel @ n
-    keep = (depth > 0) & (depth < t)
-    grid, a, b = grid[keep], (rel @ u)[keep], (rel @ v)[keep]
-    inside = np.zeros(len(grid), dtype=bool)
-    for shape in cast(list[Shape], p["shape"]):
-        inside |= shapely.contains_xy(Polygon(shape["ext"], shape["holes"]).buffer(-0.05), a, b)
-    return frozenset(map(tuple, grid[inside].tolist()))
+    grid = grid[inside(p, (grid + 0.5) * voxel)]
+    return frozenset(map(tuple, grid.tolist()))
 
 
 def owner(p: Part) -> str:
@@ -87,6 +96,11 @@ class Collider:
             shapes = [Shape(ext=s["ext"], holes=[]) for s in shapes]
         geometry = {"shape": shapes, **{k: p[k] for k in ("o", "u", "v", "n", "t")}}
         return _rasterize(json.dumps(geometry, sort_keys=True), self.voxel)
+
+    def centres(self, p: Part) -> Vec:
+        """World coordinates (N x 3) of the centres of the part's voxels."""
+        cells = np.asarray(sorted(self.voxels(p)), dtype=np.float64).reshape(-1, 3)
+        return (cells + 0.5) * self.voxel
 
     def shared(self, a: Part, b: Part) -> float:
         """mm3 occupied by both parts; zero if their boxes do not even touch."""

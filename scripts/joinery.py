@@ -7,7 +7,7 @@
 Plates are flat, perpendicular or parallel to the world axes. Each has a bare body in its own (u, v) frame, the world
 position of (0, 0) on one face, and two in-plane unit axes; it is extruded along u x v. Make u x v point to the visible
 face, so art drawn in the part's frame is not mirrored. For hand-drawn base-and-wall layouts there is `joint_audit`.
-Not covered: assembly order, strength, wedges, slide-in slots.
+Not covered: assembly order (`assembly_order`), strength, wedges, slide-in slots.
 """
 from collections.abc import Mapping, Sequence
 from typing import NamedTuple

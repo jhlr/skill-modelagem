@@ -41,6 +41,7 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 | `references/joints.md` | catalog of joint types (laser and printed), dimensions, what was really tested, what is banned |
 | `fit_log.py add\|show\|check` + `references/fit_log.csv` | real cut and print results, one row each; starts empty |
 | `collide.py` | `Collider`: 3D collision test between assembly parts (voxels) |
+| `assembly_order.py` | `Move` + `order_problems`: each part can travel to its place past the ones already mounted |
 | `assembly3d.py` + `assets/assembly3d_template.html` | interactive 3D viewer, with materials and STL meshes |
 | `render3d.py viewer.html out.png [--explode N] [--zoom F] [--top] [--materials]` | PNG of a viewer, to look at it and send it |
 | `stl_bbox.py` (`python3 -I stl_bbox.py <folder\|file>`) | sizes of STL parts, identical ones counted |
@@ -66,7 +67,11 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 - Slicer: Creality Slicer (`open -a "Creality Slicer" *.stl`). OpenSCAD: `references/openscad.md`.
 
 ## Checks
-- **Collision**: `Collider(spinning={...}, allowed=[{...}]).collisions(parts)` on the solid parts (no `noedge` art). Give rotating parts the `spinning` label so they fill the swept disc, and `allowed` for pairs that must interpenetrate (a wedge in its pin). Not covered: cables, clearances, assembly order, strength, overlaps below a voxel.
+- **Collision**: `Collider(spinning={...}, allowed=[{...}]).collisions(parts)` on the solid parts (no `noedge` art). Give rotating parts the `spinning` label so they fill the swept disc, and `allowed` for pairs that must interpenetrate (a wedge in its pin). Not covered: cables, clearances, assembly order (next item), strength, overlaps below a voxel.
+- **Assembly order**: declare one `Move(part numbers, path)` per motion, in order; the path is offsets from the final place,
+  farthest first, with a point per turn (drop, then slide). `order_problems(parts, moves, allowed=...)` sweeps each one.
+  Never bend a path just to make it pass: it must be the motion the user will make, and the manual prints it. Not covered:
+  rotating or tilting a part in, flexing, hands and tools, a part falling before the next one holds it.
 - **Joint audit**: model and parameters in `joint_audit.py` (`Place`, side tabs, slide slack).
 - **DXF pre-flight** (`dxf_preflight.py`): open or unfilled geometry on ENGRAVE, other layers, the same path cut twice, anything
   past the 280 x 200 sheet minus 5 mm, a tab window under 4 mm from its part's edge (0.1 allowed for `widen_windows`).

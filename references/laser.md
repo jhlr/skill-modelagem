@@ -5,7 +5,7 @@
 2. **MDF**: new projects T = 2.4 mm in one constant, never ask the thickness. Stock measured 2.3 (2026-11-19): parts keep T = 2.3 and windows are drawn 2.4 with `laserlib.widen_windows(poly, T)` in ONE place. **Acrylic T = 2.8** (measured); never mix the two; if unknown, a 2.0-3.2 coupon first (`make_coupon(path, center=2.6, step=0.1)`). Acrylic: slightly loose fit (it cracks at window corners), engrave the outer face.
 3. **Fit**: window = thickness, `fit = 0`, NO kerf compensation (the laser opens 0.1-0.2: snug). Too loose: +0.05 steps, never guess.
 4. **NEVER add the fit coupon / "cartão de medidas" unless the user asks in that message** (caps rule); then an opt-in flag (`make_coupon`), say which sheet carries it. Never say "cut the coupon first".
-5. **Joints: closed windows, no glue** (catalog and banned joints: `joints.md`). Tabs through rectangular windows >= 4 mm from any edge, tab length = T (flush). Check assembly order (no part needing two conflicting moves). Friction only, tape as fallback.
+5. **Joints: closed windows, no glue** (catalog and banned joints: `joints.md`). Tabs through rectangular windows >= 4 mm from any edge, tab length = T (flush). Prove the assembly order with `assembly_order.order_problems` (no part needing two conflicting moves). Friction only, tape as fallback.
 6. **No kerf-bending, living hinges, slit patterns** (one was cut, "nunca mais"). Curves = many small flat pieces, each with its own tab.
 
 ## DXF and art
@@ -18,7 +18,7 @@
 7. **Raster engraving = the default for filled art and text** (plaques, keychains, medals). Deliver a 1-bit PNG at 254 dpi (black = burn) via `laserlib.raster(art, outline, path)` (cropped to the outline bbox so it registers with the CUT outline, rotate like the DXF) + CUT-only DXF; raster first, cut last. K40Whisperer: `laserlib.write_k40_svg(path, art, [outlines])`. The vector ENGRAVE hatch DXF is the fallback: never ship both as engrave (double burn), say which one to use.
 
 ## Process
-1. After the brief (`intake.md`): one generator per project, one function per sheet, constants on top (the brief's measurements, with their tag). Order: outlines, `widen_windows`, joint audit, 3D collision test, sheets, viewer. A failed check writes nothing.
+1. After the brief (`intake.md`): one generator per project, one function per sheet, constants on top (the brief's measurements, with their tag). Order: outlines, `widen_windows`, joint audit, 3D collision test, assembly order, sheets, viewer. A failed check writes nothing.
 2. **Render every sheet to PNG** (`render_dxf`; `nest_and_write` already does), `Read` them, fix overlaps/out-of-bounds, send with `SendUserFile` (the user can't open DXFs from chat).
 3. **ALWAYS LOOK at every new/changed part**: plot it big with the nominal outline dashed and zoom insets on tabs/windows/corners, check each tab matches its window in position/size/side and is attached to the body, and open the 3D viewer for new joints. Guards in the generator: every part ONE valid `Polygon` (tabs overlap the body ~0.5 mm before union), windows >= 4 mm from edges, inside the margin, gap between parts. Report what you looked at, not only what you computed.
 4. **ALWAYS audit the joints, unasked, after any geometry change**: `joint_audit` and/or `collide`. Base-window asserts alone once missed two collisions. Make sure a check can fail (move a part 1 mm and see it complain) before trusting it.
