@@ -7,4 +7,6 @@ Build the HTML from the SAME shapely polygons as the DXF: `part(num, label, poly
   `o + x*u + y*v + z*n`, up to 150k triangles). Looks only: `collide` refuses meshes, so run the collision test on extruded
   stand-ins and say that the mesh itself was not tested.
 - **Special wheels (omni, mecanum) always show their rollers**, never a plain cylinder: collision checks keep the swept cylinder, the viewer gets hub + rollers (extra pieces with `badge=False`).
+- **Assembly manual**: `manual.write_manual(pdf, title, parts, [Step(text, part_numbers)], cam_pos, cam_target)`; text in the
+  user's language, parts with `ex` set so the new ones show apart. Look at every page: the order itself is not checked.
 - Verify in the browser pane (or `render3d.py`), orbit, check each tab meets its window, then send. Demo: `exemplo_montagem_3d.html`.

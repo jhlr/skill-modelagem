@@ -23,6 +23,7 @@ from ezdxf.document import Drawing
 from ezdxf.filemanagement import readfile
 from ezdxf.layouts.layout import Modelspace
 from ezdxf.path import make_path
+from PIL import Image
 from shapely.affinity import rotate, translate
 from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
@@ -35,6 +36,7 @@ import dxf_preflight
 import exemplo_projeto as proj
 import imprimir_gcode as gcode
 import joinery
+import manual
 import exemplo_robo as robot
 import fit_log
 import render3d
@@ -575,13 +577,40 @@ def bom_quiet(workdir: Path) -> list[str]:
     return [] if got == want else [f"bill of materials: got {got}, expected {want}"]
 
 
+def fake_render(html: Path, png: Path, explode: float) -> None:
+    Image.new("RGB", (40, 30), "gray").save(png)
+
+
+def manual_cases(workdir: Path) -> Iterator[Case]:
+    made = caixa.build(caixa.BoxSpec(80, 60, 40))
+    parts = joinery.solids(made.plates, made.outlines)
+    pdf = workdir / "manual-refused.pdf"
+
+    def found(steps: list[manual.Step]) -> list[str]:
+        out = raised(lambda: manual.write_manual(pdf, "x", parts, steps, [1, 1, 1], [0, 0, 0], fake_render), ValueError)
+        return [f"wrote {pdf}"] if pdf.exists() else out
+
+    good = caixa.steps(made)
+    yield Case("part left out of the manual", lambda: found(good[:-1]), "is in no step")
+    yield Case("part mounted twice", lambda: found([*good, good[-1]]), "is in two steps")
+    yield Case("step with an unknown part", lambda: found([*good, manual.Step("x", (99,))]), "does not exist")
+
+
+def manual_quiet(workdir: Path) -> list[str]:
+    """The box manual has a cover and one page per step."""
+    made = caixa.build(caixa.BoxSpec(80, 60, 40, lid=False))
+    pages = manual.write_manual(workdir / "manual.pdf", "x", joinery.solids(made.plates, made.outlines), caixa.steps(made),
+                                [1, 1, 1], [0, 0, 0], fake_render)
+    return [] if pages == 3 else [f"manual has {pages} pages, expected 3"]
+
+
 SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases, preflight_cases, print_cases,
                                                     fit_cases, robot_cases, file_cases,
                                                     box_cases, mesh_cases,
                                                     convert_cases, leftover_cases,
-                                                    bom_cases)
+                                                    bom_cases, manual_cases)
 QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet, leftover_quiet,
-                                               bom_quiet)
+                                               bom_quiet, manual_quiet)
 
 
 def main() -> int:

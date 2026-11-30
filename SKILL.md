@@ -34,7 +34,7 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 | `converter.py recomendar\|para-stl\|para-mdf` | which process each part should use and why; DXF -> STL parts; flat-plate STL -> DXF |
 | `joint_audit.py` | `audit(...)`: every tab against its window, empty windows, interference (flat base + standing parts) |
 | `joinery.py` | a joint declared once cuts the window and adds the tab (`cut_joints`, `joint_problems`, `solids`); for new designs |
-| `caixa.py <outdir> --largura --fundo --altura [--sem-tampa] [--texto]` | closed-window box from inner sizes: checks, DXF, previews, viewer |
+| `caixa.py <outdir> --largura --fundo --altura [--sem-tampa] [--texto] [--manual]` | closed-window box from inner sizes: checks, DXF, previews, viewer |
 | `intake.md`, `laser.md`, `printing.md`, `robots.md`, `viewer.md`, `openscad.md` | rules per area (table above) |
 | `joints.md` | catalog of joint types (laser and printed), dimensions, what was really tested, what is banned |
 | `fit_log.py add\|show\|check` + `fit_log.csv` | real cut and print results, one row each; starts empty |
@@ -45,6 +45,7 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 | `imprimir_gcode.py` + `gcode_app/` | send a G-code to the printer over USB; Mac app and Finder quick action |
 | `exemplo_projeto.py <outdir>` | runnable example of the whole laser pipeline (DXF, previews, viewer, checks) |
 | `robot_parts.py` | catalog of bought robot parts with sources (`PARTS`, `volume`, `holes`, `to_measure`) |
+| `manual.py` | PDF assembly manual: parts list and one rendered page per step (`write_manual`) |
 | `bom.py` | shopping list, mass, centre of mass, current and battery time of an assembly; gaps listed as MEDIR |
 | `exemplo_robo.py <outdir>` | runnable example of a robot assembly from the catalog |
 | `autoteste.py` | self-test: both examples run clean and every check complains about a broken input; exit 1 if one stays quiet |

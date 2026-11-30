@@ -13,7 +13,7 @@ CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 TIMEOUT_S = 60
 
 
-def page(html: str, explode: float, zoom: float, top: bool, materials: bool) -> str:
+def page(html: str, explode: float, zoom: float, top: bool, materials: bool, light: bool = False) -> str:
     camera = (
         "q.cam.position.set(t.x,t.y-1,t.z+q.cam.position.distanceTo(t));q.roofOn.checked=false;" if top else ""
     )
@@ -23,6 +23,8 @@ def page(html: str, explode: float, zoom: float, top: bool, materials: bool) -> 
         f"document.getElementById('lab').checked=false;q.matOn.checked={str(materials).lower()};q.ex.value={explode};"
         "if(q.matOn.checked)document.getElementById('bar').style.display='flex';q.refresh();</script></body>"
     )
+    if light:                                                          # white background, for paper
+        script = "<style>:root{--bg:#fff!important}</style>" + script
     assert "</body>" in html and "__scene" in html, "not an assembly3d viewer"
     return html.replace("</body>", script)
 
@@ -36,17 +38,23 @@ def main() -> None:
     parser.add_argument("--top", action="store_true", help="look straight down")
     parser.add_argument("--materials", action="store_true", help="colour by material, with its key")
     args = parser.parse_args()
+    shoot(args.html, args.png, args.explode, args.zoom, args.top, args.materials)
+    print(args.png.resolve())
+
+
+def shoot(html: Path, png: Path, explode: float = 0.0, zoom: float = 1.0, top: bool = False, materials: bool = False,
+          light: bool = False) -> None:
+    """PNG of a viewer."""
     work = Path(tempfile.mkdtemp(prefix="render3d-"))
     copy = work / "viewer.html"
-    copy.write_text(page(args.html.read_text(), args.explode, args.zoom, args.top, args.materials))
-    png = args.png.resolve()
+    copy.write_text(page(html.read_text(), explode, zoom, top, materials, light))
+    png = png.resolve()
     subprocess.run(
         [CHROME, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars",
          f"--user-data-dir={work / 'chrome'}", "--window-size=1100,800", "--virtual-time-budget=8000",
          f"--screenshot={png}", copy.as_uri()],
         check=True, capture_output=True, timeout=TIMEOUT_S,
     )
-    print(png)
 
 
 if __name__ == "__main__":

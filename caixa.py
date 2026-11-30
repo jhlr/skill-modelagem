@@ -19,6 +19,7 @@ from assembly3d import part, write_html
 from collide import Collider
 from joinery import MIN_EDGE, Joint, Plate, cut_joints, joint_problems, solids
 from laserlib import nest_and_write, text_poly
+from manual import Step, write_manual
 
 STOCK = 2.3                          # measured MDF; windows come out WIN (2.4) wide
 LIP = 5.0                            # how far a host sticks out past the wall that crosses it
@@ -114,11 +115,35 @@ def write(made: Box, out: Path, art: Mapping[str, BaseGeometry] | None = None) -
             parts.append(part(number, name, art[name], face, plate.u, plate.v, n, 0.3, BURNT,
                               ex=[25.0 * c for c in n], noedge=True))
     legend = [[num, name, "01", "", "", "ok"] for num, name in enumerate(made.plates, 1)]
+    write_html(out / "montagem_3d.html", _title(made), parts, legend, *_camera(made))
+    return sheets
+
+
+def _title(made: Box) -> str:
+    return f"Caixa {made.spec.width:g} x {made.spec.depth:g} x {made.spec.height:g}"
+
+
+def _camera(made: Box) -> tuple[list[float], list[float]]:
     w, d, h = made.spec.width, made.spec.depth, made.spec.height
     reach = 2.2 * max(w, d, h) + 60
-    write_html(out / "montagem_3d.html", f"Caixa {w:g} x {d:g} x {h:g}", parts, legend,
-               [reach, -reach, reach * 0.8], [w / 2, d / 2, h / 2])
-    return sheets
+    return [reach, -reach, reach * 0.8], [w / 2, d / 2, h / 2]
+
+
+def steps(made: Box) -> list[Step]:
+    """The assembly order of the module docstring, by part number."""
+    number = {name: num for num, name in enumerate(made.plates, 1)}
+    out = [Step("Encaixe as abas das duas laterais nas janelas da frente e de trás.",
+                tuple(number[n] for n in ("frente", "tras", "esquerda", "direita"))),
+           Step("Desça o conjunto sobre o fundo, com todas as abas nas janelas.", (number["fundo"],))]
+    if made.spec.lid:
+        out.append(Step("Encaixe a tampa por cima.", (number["tampa"],)))
+    return out
+
+
+def manual(made: Box, pdf: Path) -> int:
+    """PDF assembly manual; returns the number of pages."""
+    return write_manual(pdf, _title(made), solids(made.plates, made.outlines, COLORS, explode=25.0), steps(made),
+                        *_camera(made))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -130,9 +155,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--espessura", type=float, default=STOCK)
     parser.add_argument("--sem-tampa", action="store_true")
     parser.add_argument("--texto", help="texto gravado na frente")
+    parser.add_argument("--manual", action="store_true", help="gera tambem o manual de montagem em PDF")
     a = parser.parse_args(argv)
     made = build(BoxSpec(a.largura, a.fundo, a.altura, not a.sem_tampa, a.espessura))
     sheets = write(made, a.saida, {"frente": front_text(made, a.texto)} if a.texto else None)
+    if a.manual:
+        print(f"manual: {manual(made, a.saida / 'manual.pdf')} paginas")
     print(f"checks ok: {len(made.joints)} joints, no 3D collision; sheets: {sheets}")
 
 
