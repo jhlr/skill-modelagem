@@ -11,13 +11,12 @@ import tempfile
 import textwrap
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 from PIL import Image, ImageDraw, ImageFont
 
-from assembly3d import write_html
+from assembly3d import Part, write_html
 from assembly_order import Move, order_problems
-from collide import Part
 from laserlib import FONT
 from render3d import shoot
 
@@ -69,15 +68,18 @@ def write_manual(pdf: Path, title: str, parts: Sequence[Part], steps: Sequence[S
         raise ValueError("manual steps are wrong:\n  " + "\n  ".join(found))
     names: dict[int, str] = {}
     for p in parts:
-        names.setdefault(cast(int, p["num"]), str(p["label"]))
+        names.setdefault(p["num"], p["label"])
     pages = [_page(title, ["Peças:", *[f"{num}  {name}" for num, name in sorted(names.items())]])]
     with tempfile.TemporaryDirectory(prefix="manual-") as folder:
         mounted: set[int] = set()
         for number, step in enumerate(steps, 1):
-            start = {n: list(move.path[0]) if move.path else [0, 0, 0] for move in step.moves for n in move.parts}
-            shown = [p | ({"color": NEW} if p["num"] in step.adds and not p.get("noedge") else {})
-                     | {"ex": start.get(p["num"], [0, 0, 0])}
-                     for p in parts if p["num"] in mounted or p["num"] in step.adds]
+            start: dict[int, list[float]] = {n: list(move.path[0]) if move.path else [0.0, 0.0, 0.0] for move in step.moves for n in move.parts}
+            shown: list[Part] = []
+            for p in parts:
+                if p["num"] not in mounted and p["num"] not in step.adds:
+                    continue
+                color = NEW if p["num"] in step.adds and not p.get("noedge") else p["color"]
+                shown.append({**p, "color": color, "ex": start.get(p["num"], [0.0, 0.0, 0.0])})
             html, png = Path(folder) / f"{number}.html", Path(folder) / f"{number}.png"
             write_html(html, title, shown, [], cam_pos, cam_target)
             render(html, png, PULL)

@@ -15,7 +15,7 @@ from shapely.affinity import translate
 from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 
-from assembly3d import engraving, part, write_html
+from assembly3d import engraving, write_html
 from assembly_order import Move, order_problems
 from collide import Collider
 from dxf_preflight import MIN_EDGE

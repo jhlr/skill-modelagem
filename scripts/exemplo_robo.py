@@ -13,9 +13,9 @@ sys.path.insert(0, str(Path.home() / ".claude/skills/modelagem/scripts"))
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
 
-from assembly3d import part, write_html
+from assembly3d import Part, part, write_html
 from bom import report, to_text
-from collide import Collider, Part, corners
+from collide import Collider, corners
 from laserlib import T
 from robot_parts import PARTS, holes, to_measure, volume
 
@@ -31,7 +31,7 @@ USED = ["arduino_uno", "battery_4xaa_open", "tt_motor", "tt_wheel_65"]
 def layout(battery_y: float = BATTERY_Y, battery_z: float = T, wheel_gap: float = WHEEL_GAP) -> list[Part]:
     motor, wheel = PARTS["tt_motor"], PARTS["tt_wheel_65"].dims
     deck = box(0, 0, DECK_W, DECK_L).difference(unary_union(holes("arduino_uno", UNO_AT, 3.2)))
-    parts = [part(1, "deck", deck, (0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), T, "#c99a63"),
+    parts: list[Part] = [part(1, "deck", deck, (0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), T, "#c99a63"),
              volume(2, "arduino_uno", (*UNO_AT, T + SPACER), "#127a80", ex=(0, 0, 40)),
              volume(3, "battery_4xaa_open", ((DECK_W - PARTS["battery_4xaa_open"].dims["x"]) / 2, battery_y, battery_z),
                     "#2f3640", ex=(0, 0, 40))]

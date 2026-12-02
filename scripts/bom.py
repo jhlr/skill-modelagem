@@ -8,11 +8,12 @@ density YOU measured (g/cm3: weigh an offcut). Nothing is estimated: a value nob
 with something missing is marked partial, and a total that cannot be trusted at all is not given.
 """
 from collections.abc import Mapping, Sequence
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 from shapely.geometry import MultiPoint, Point, Polygon
 
-from collide import Part, Shape, corners, frame, owner
+from assembly3d import Part, solid_only
+from collide import corners, frame, owner
 from robot_parts import PARTS, Bought
 
 Vec3 = tuple[float, float, float]
@@ -39,7 +40,7 @@ class Report(NamedTuple):
 def _solid_centre(p: Part) -> tuple[float, Vec3]:
     """(volume in mm3, centroid) of an extruded part."""
     o, u, v, n, t = frame(p)
-    polys = [Polygon(s["ext"], s["holes"]) for s in cast("list[Shape]", p["shape"])]
+    polys = [Polygon(s["ext"], s["holes"]) for s in p["shape"]]
     area = sum(poly.area for poly in polys)
     cu = sum(poly.area * poly.centroid.x for poly in polys) / area
     cv = sum(poly.area * poly.centroid.y for poly in polys) / area
@@ -65,7 +66,7 @@ def report(parts: Sequence[Part], keys: Mapping[str, str] | None = None, densiti
     problems: list[str] = []
     bought: dict[tuple[str, str], list[Part]] = {}
     masses: list[tuple[float, Vec3]] = []
-    for p in (p for p in parts if not p.get("noedge")):
+    for p in solid_only(parts):
         label, material = str(p["label"]), str(p["material"])
         if material == "bought":
             key = keys.get(label, label)

@@ -15,29 +15,24 @@ Needs numpy and shapely >= 2.
 import json
 from collections.abc import Iterable, Sequence
 from functools import cache
-from typing import TypedDict, cast
 
 import numpy as np
 import numpy.typing as npt
 import shapely
 from shapely.geometry import Polygon
 
+from assembly3d import Part, Shape
+
 VOXEL = 0.8                              # voxel side, mm (a third of a 2.4 mm sheet)
 MIN_VOLUME = 6.0                         # shared mm3 from which it counts as a collision
-Part = dict[str, object]
 Vec = npt.NDArray[np.float64]
 Voxels = frozenset[tuple[int, int, int]]
 
 
-class Shape(TypedDict):
-    ext: list[list[float]]
-    holes: list[list[list[float]]]
-
-
 def frame(p: Part) -> tuple[Vec, Vec, Vec, Vec, float]:
     """Origin, axes and thickness of a part."""
-    o, u, v, n = (np.asarray(p[k], dtype=np.float64) for k in "ouvn")
-    return o, u, v, n, float(cast(float, p["t"]))
+    o, u, v, n = (np.asarray(axis, dtype=np.float64) for axis in (p["o"], p["u"], p["v"], p["n"]))
+    return o, u, v, n, float(p["t"])
 
 
 def corners(p: Part) -> Vec:
@@ -47,7 +42,7 @@ def corners(p: Part) -> Vec:
         xyz = np.asarray(p["mesh"], dtype=np.float64).reshape(-1, 3)
         placed: Vec = o + xyz[:, :1] * u + xyz[:, 1:2] * v + xyz[:, 2:] * n
         return placed
-    pts = np.asarray([pt for shape in cast(list[Shape], p["shape"]) for pt in shape["ext"]], dtype=np.float64)
+    pts = np.asarray([pt for shape in p["shape"] for pt in shape["ext"]], dtype=np.float64)
     flat: Vec = o + pts[:, :1] * u + pts[:, 1:] * v
     return np.concatenate([flat, flat + t * n])
 
@@ -60,7 +55,7 @@ def inside(p: Part, points: Vec) -> npt.NDArray[np.bool_]:
     keep = (depth > 0) & (depth < t)
     a, b = (rel @ u)[keep], (rel @ v)[keep]
     hit = np.zeros(len(a), dtype=bool)
-    for shape in cast(list[Shape], p["shape"]):
+    for shape in p["shape"]:
         hit |= shapely.contains_xy(Polygon(shape["ext"], shape["holes"]).buffer(-0.05), a, b)
     out = np.zeros(len(points), dtype=bool)
     out[keep] = hit
@@ -91,7 +86,7 @@ class Collider:
 
     def voxels(self, p: Part) -> Voxels:
         """Occupied voxels; cached by geometry, so rebuilding the same assembly many times stays cheap."""
-        shapes = cast(list[Shape], p["shape"])
+        shapes = p["shape"]
         if p["label"] in self.spinning:
             shapes = [Shape(ext=s["ext"], holes=[]) for s in shapes]
         geometry = {"shape": shapes, **{k: p[k] for k in ("o", "u", "v", "n", "t")}}

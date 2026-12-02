@@ -5,9 +5,9 @@ an origin `o` and three axes (u, v, n); it is extruded `t` along n. Explode slid
 See viewer.md. Template: assets/assembly3d_template.html (three.js r128 from CDN).
 """
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Literal, cast, get_args
+from typing import Literal, NotRequired, TypedDict, cast, get_args
 
 from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
@@ -20,25 +20,49 @@ MAX_TRIANGLES = 150_000                  # about 8 MB of HTML; above it the page
 Material = Literal["mdf", "acrylic", "printed", "bought"]
 
 
+class Shape(TypedDict):
+    ext: list[list[float]]
+    holes: list[list[list[float]]]
+
+
+class Part(TypedDict):
+    """One 3D part of an assembly, as `part` and `mesh` build it. A flat part has `shape`, an STL part has `mesh`."""
+    num: int
+    label: str
+    shape: list[Shape]
+    mesh: NotRequired[list[float]]
+    o: list[float]
+    u: list[float]
+    v: list[float]
+    n: list[float]
+    color: str
+    ex: list[float]
+    t: float
+    noedge: bool
+    badge: bool
+    material: str
+    group: NotRequired[str]             # parts of one group never collide with each other
+
+
 def _ring(ring: LinearRing) -> list[list[float]]:
     return [[round(x, 2), round(y, 2)] for x, y in list(ring.coords)[:-1]]
 
 
-def shape_data(geom: BaseGeometry, simplify: float = 0.0) -> list[dict[str, list[object]]]:
+def shape_data(geom: BaseGeometry, simplify: float = 0.0) -> list[Shape]:
     """shapely (Multi)Polygon -> [{'ext': [[x,y]..], 'holes': [[[x,y]..]..]}] (2 decimals)."""
-    out: list[dict[str, list[object]]] = []
+    out: list[Shape] = []
     for g in (geom.geoms if hasattr(geom, "geoms") else [geom]):
         if g.is_empty or not isinstance(g, Polygon):
             continue
         if simplify:
             g = cast(Polygon, g.simplify(simplify))
-        out.append({"ext": list(_ring(g.exterior)), "holes": [_ring(i) for i in g.interiors]})
+        out.append({"ext": _ring(g.exterior), "holes": [_ring(i) for i in g.interiors]})
     return out
 
 
 def part(num: int, label: str, geom: BaseGeometry, o: Sequence[float], u: Sequence[float], v: Sequence[float], n: Sequence[float],
          t: float, color: str, ex: Sequence[float] = (0, 0, 0), noedge: bool = False, simplify: float = 0.0, badge: bool = True,
-         material: Material = "mdf") -> dict[str, object]:
+         material: Material = "mdf") -> Part:
     """o = 3D position of the polygon's (0,0); u,v = in-plane axes; n = extrusion direction; t = thickness (mm).
     Wall rule: put the OUTER face on the plane and extrude inward (n points into the box).
     badge=False hides the number sprite (extra pieces of one physical part, e.g. wheel rollers).
@@ -62,7 +86,7 @@ def faces_along_n(u: Sequence[float], v: Sequence[float], n: Sequence[float]) ->
 
 
 def engraving(num: int, label: str, art: BaseGeometry, o: Sequence[float], u: Sequence[float], v: Sequence[float],
-              n: Sequence[float], t: float, far_face: bool, ex: Sequence[float] = (0, 0, 0)) -> dict[str, object]:
+              n: Sequence[float], t: float, far_face: bool, ex: Sequence[float] = (0, 0, 0)) -> Part:
     """The burnt art layer of a plate whose body is `part(..., o, u, v, n, t, ...)`. far_face: the art goes on the face at
     o + t*n (True) or at o (False)."""
     shift = t - (ENGRAVING_T - ENGRAVING_OUT) if far_face else -ENGRAVING_OUT
@@ -70,9 +94,14 @@ def engraving(num: int, label: str, art: BaseGeometry, o: Sequence[float], u: Se
     return part(num, label, art, origin, u, v, n, ENGRAVING_T, BURNT, ex=ex, noedge=True)
 
 
+def solid_only(parts: Iterable[Part]) -> list[Part]:
+    """The parts that take up room: everything except the engraved art layers (`noedge`)."""
+    return [p for p in parts if not p.get("noedge")]
+
+
 def mesh(num: int, label: str, stl: str | Path, color: str, o: Sequence[float] = (0, 0, 0), u: Sequence[float] = (1, 0, 0),
          v: Sequence[float] = (0, 1, 0), n: Sequence[float] = (0, 0, 1), ex: Sequence[float] = (0, 0, 0), badge: bool = True,
-         material: Material = "printed") -> dict[str, object]:
+         material: Material = "printed") -> Part:
     """An STL as a viewer part: its point (x, y, z) goes to o + x*u + y*v + z*n. For looking only: `collide` refuses
     mesh parts, so test collisions on extruded stand-ins."""
     assert material in get_args(Material), f"unknown material {material!r}"
@@ -85,7 +114,7 @@ def mesh(num: int, label: str, stl: str | Path, color: str, o: Sequence[float] =
             "badge": badge, "material": material}
 
 
-def write_html(path: str | Path, title: str, parts: Sequence[dict[str, object]], legend: Sequence[Sequence[object]],
+def write_html(path: str | Path, title: str, parts: Sequence[Part], legend: Sequence[Sequence[object]],
                cam_pos: Sequence[float], cam_target: Sequence[float], hide: Sequence[int] = (), hide_label: str = "Tampa",
                hide_on: bool = True) -> int:
     """legend rows: [num, name, sheet, where, how, tag]; tag in ok | solto | sem | estudo."""

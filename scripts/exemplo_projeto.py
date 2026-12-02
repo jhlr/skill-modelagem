@@ -16,9 +16,9 @@ from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from assembly3d import engraving, part, write_html
+from assembly3d import Part, engraving, part, write_html
 from assembly_order import Move, order_problems
-from collide import Collider, Part
+from collide import Collider
 from joint_audit import Place, audit
 from laserlib import STOCK, WIN, nest_and_write, text_poly, widen_windows
 

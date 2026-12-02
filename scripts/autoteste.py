@@ -42,7 +42,7 @@ import exemplo_robo as robot
 import fit_log
 import render3d
 import stl_bbox
-from assembly3d import mesh, part
+from assembly3d import Part, mesh, part
 from assembly_order import Move
 from collide import Collider, corners
 from joinery import Joint, joint_problems
@@ -231,7 +231,7 @@ def robot_cases(workdir: Path) -> Iterator[Case]:
 
     yield Case("failed robot writes nothing", lambda: refuses(workdir / "refused-robot"), "checks failed")
 
-    def box_part(num: int, label: str, geom: BaseGeometry, z: float) -> dict[str, object]:
+    def box_part(num: int, label: str, geom: BaseGeometry, z: float) -> Part:
         return part(num, label, geom, (0, 0, z), (1, 0, 0), (0, 1, 0), (0, 0, 1), 4.0, "#000000")
 
     ring = box_part(1, "wheel", box(0, 0, 20, 20).difference(box(5, 5, 15, 15)), 0.0)
@@ -548,8 +548,8 @@ def toy_catalog(source: str = "pesado", mass: float | None = 100.0) -> dict[str,
                             data_source=source)}
 
 
-def toy_assembly() -> list[dict[str, object]]:
-    def at(num: int, label: str, x: float) -> dict[str, object]:
+def toy_assembly() -> list[Part]:
+    def at(num: int, label: str, x: float) -> Part:
         return part(num, label, box(0, 0, 10, 10), (x, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), 10, "#fff", material="bought")
     plate = part(4, "base", box(0, 0, 100, 10), (0, 0, -10), (1, 0, 0), (0, 1, 0), (0, 0, 1), 10, "#fff")
     return [at(1, "cell", 0), at(2, "motor", 90), at(3, "motor", 90), plate]

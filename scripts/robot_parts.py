@@ -13,7 +13,7 @@ from typing import Literal, NamedTuple
 
 from shapely.geometry import Point, Polygon, box
 
-from assembly3d import part
+from assembly3d import Part, part
 
 Status = Literal["datasheet", "page", "search"]
 XY = tuple[float, float]
@@ -94,7 +94,7 @@ PARTS: dict[str, Bought] = {
 
 
 def volume(num: int, key: str, at: tuple[float, float, float], color: str, label: str | None = None,
-           ex: tuple[float, float, float] = (0, 0, 0)) -> dict[str, object]:
+           ex: tuple[float, float, float] = (0, 0, 0)) -> Part:
     """The part's envelope as a box with its low corner at `at`, axes along x, y, z (material "bought")."""
     x, y, z = PARTS[key].box()
     return part(num, label or key, box(0, 0, x, y), at, (1, 0, 0), (0, 1, 0), (0, 0, 1), z, color, ex=ex, material="bought")

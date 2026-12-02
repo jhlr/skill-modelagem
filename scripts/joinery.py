@@ -15,8 +15,7 @@ from typing import NamedTuple
 from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 
-from assembly3d import Material, part
-from collide import Part
+from assembly3d import Material, Part, part
 from dxf_preflight import EDGE_SLACK, MIN_EDGE, TOL
 from laserlib import WIN, widen_windows
 

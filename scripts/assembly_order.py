@@ -12,11 +12,12 @@ Not covered: rotating or tilting a part in, flexing, hand and tool access, parts
 cables; interferences smaller than a voxel can be missed.
 """
 from collections.abc import Iterable, Sequence
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 import numpy as np
 
-from collide import Collider, Part, Vec, corners, inside, owner
+from assembly3d import Part, solid_only
+from collide import Collider, Vec, corners, inside, owner
 
 Offset = tuple[float, float, float]
 TOL = 1e-6
@@ -29,7 +30,7 @@ class Move(NamedTuple):
 
 def number_problems(parts: Sequence[Part], moves: Sequence[Move]) -> list[str]:
     """Every part number is mounted by exactly one move."""
-    numbers = {cast(int, p["num"]) for p in parts}
+    numbers = {p["num"] for p in parts}
     used = [n for move in moves for n in move.parts]
     out = [f"part {n} is never mounted" for n in sorted(numbers - set(used))]
     out += [f"part {n} is mounted twice" for n in sorted({n for n in used if used.count(n) > 1})]
@@ -87,7 +88,7 @@ def order_problems(parts: Sequence[Part], moves: Sequence[Move], allowed: Iterab
     if meshes:
         raise ValueError(f"no assembly test for STL meshes ({', '.join(meshes)}): pass extruded stand-ins")
     check = Collider(allowed=allowed)
-    solid = [p for p in parts if not p.get("noedge")]
+    solid = solid_only(parts)
     mounted: list[Part] = []
     problems: list[str] = []
     for number, move in enumerate(moves, 1):
