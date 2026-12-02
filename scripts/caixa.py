@@ -117,7 +117,8 @@ def write(made: Box, out: Path, art: Mapping[str, BaseGeometry] | None = None) -
             n = plate.normal
             parts.append(engraving(number, name, art[name], plate.origin, plate.u, plate.v, n, plate.t, far_face=True,
                                    ex=[PULL * c for c in n]))
-    legend = [[num, name, "01", "", "", "ok"] for num, name in enumerate(made.plates, 1)]
+    sheet_of = {name: Path(file).name.split("_")[0] for file, names in sheets.items() for name in names}
+    legend = [[num, name, sheet_of[name], "", "", "ok"] for num, name in enumerate(made.plates, 1)]
     write_html(out / "montagem_3d.html", _title(made), parts, legend, *_camera(made))
     return sheets
 

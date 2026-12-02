@@ -45,16 +45,17 @@ def main() -> None:
 def shoot(html: Path, png: Path, explode: float = 0.0, zoom: float = 1.0, top: bool = False, materials: bool = False,
           light: bool = False) -> None:
     """PNG of a viewer."""
-    work = Path(tempfile.mkdtemp(prefix="render3d-"))
-    copy = work / "viewer.html"
-    copy.write_text(page(html.read_text(), explode, zoom, top, materials, light))
     png = png.resolve()
-    subprocess.run(
-        [CHROME, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars",
-         f"--user-data-dir={work / 'chrome'}", "--window-size=1100,800", "--virtual-time-budget=8000",
-         f"--screenshot={png}", copy.as_uri()],
-        check=True, capture_output=True, timeout=TIMEOUT_S,
-    )
+    with tempfile.TemporaryDirectory(prefix="render3d-") as folder:
+        work = Path(folder)
+        copy = work / "viewer.html"
+        copy.write_text(page(html.read_text(), explode, zoom, top, materials, light))
+        subprocess.run(
+            [CHROME, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars",
+             f"--user-data-dir={work / 'chrome'}", "--window-size=1100,800", "--virtual-time-budget=8000",
+             f"--screenshot={png}", copy.as_uri()],
+            check=True, capture_output=True, timeout=TIMEOUT_S,
+        )
 
 
 if __name__ == "__main__":

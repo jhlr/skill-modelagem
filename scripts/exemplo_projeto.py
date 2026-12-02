@@ -109,8 +109,9 @@ def main(out: Path, polys: Mapping[str, Polygon] | None = None) -> None:
     out.mkdir(parents=True, exist_ok=True)
     sheets = nest_and_write([("B", polys["B"], [], None), ("P", polys["P"], [], art), ("G", polys["G"], [], None)],
                             out, first_index=1, caption="EXEMPLO", blank=("B",))
-    legend = [[1, "base", "01", "mesa", "recebe as abas", "ok"], [2, "parede", "01", "atras", "abas para baixo", "ok"],
-              [3, "mao francesa", "01", "meio", "desce na fenda e desliza para a parede", "ok"]]
+    sheet_of = {name: Path(file).name.split("_")[0] for file, names in sheets.items() for name in names}
+    legend = [[1, "base", sheet_of["B"], "mesa", "recebe as abas", "ok"], [2, "parede", sheet_of["P"], "atras", "abas para baixo", "ok"],
+              [3, "mao francesa", sheet_of["G"], "meio", "desce na fenda e desliza para a parede", "ok"]]
     write_html(out / "montagem_3d.html", "Exemplo", [*parts, engraved], legend, [190, -90, 120], [BASE_W / 2, BASE_H / 2, 10])
     report = audit(dict(polys), placed, SIDES, t=T, win=WIN, slide=SLIDE)
     print(f"joint audit ok: {report.tabs} tabs, {report.windows} windows; no 3D collision, assembly order ok; sheets: {sheets}")
