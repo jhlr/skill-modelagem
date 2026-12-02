@@ -31,6 +31,8 @@ from shapely.ops import unary_union
 from dxf_preflight import Sheet, check_doc
 
 T = 2.4                       # MDF thickness, ALWAYS 2.4 (unless a source file imposes its own)
+STOCK = 2.3                   # MDF as measured: tabs are this long, windows are drawn WIN wide
+WIN = 2.4                     # drawn window / slot width for stock measured 2.3: 2.4 fits better
 SHEET_W, SHEET_H = 280.0, 200.0   # real stock is 20x28 cm (corrected 2026-11-19; was 300)
 MARGIN, GAP = 5.0, 5.0
 SHEET = Sheet(SHEET_W, SHEET_H, MARGIN)
@@ -420,7 +422,6 @@ def _sheet_label(polys: Sequence[BaseGeometry], text: str, engraved: Sequence[Ba
 
 
 # ---------------------------------------------------------------- windows (added 2026-11-19)
-WIN = 2.4   # drawn window / slot width for MDF stock measured 2.3: 2.4 fits better (tab length stays = stock T)
 
 
 def widen_windows(poly: Polygon, t: float, win: float = WIN, tol: float = 0.02) -> Polygon:

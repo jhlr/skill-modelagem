@@ -20,9 +20,9 @@ from assembly3d import engraving, part, write_html
 from assembly_order import Move, order_problems
 from collide import Collider, Part
 from joint_audit import Place, audit
-from laserlib import WIN, nest_and_write, text_poly, widen_windows
+from laserlib import STOCK, WIN, nest_and_write, text_poly, widen_windows
 
-T = 2.3                                  # stock thickness; windows are drawn T and widened to WIN (2.4) below
+T = STOCK                                # windows are drawn T and widened to WIN below
 BASE_W, BASE_H = 100.0, 60.0
 WALL_X0, WALL_Y0, WALL_W, WALL_H = 10.0, 40.0, 80.0, 40.0
 WALL_TABS, TAB_W = (15.0, 65.0), 12.0    # centres along the wall

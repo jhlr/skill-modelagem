@@ -16,7 +16,8 @@ import shapely
 from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 
-TOL = 0.01
+from dxf_preflight import TOL
+
 MIN_OVERLAP = 0.05      # mm (or mm2) below which two touching parts do not count as crossing
 Bounds = tuple[float, float, float, float]
 Vec3 = tuple[float, float, float]

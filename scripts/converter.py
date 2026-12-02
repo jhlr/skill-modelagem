@@ -25,10 +25,9 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from imprimir_gcode import VOLUME
-from laserlib import MARGIN, SHEET_H, SHEET_W, WIN, nest_and_write, widen_windows
+from laserlib import MARGIN, SHEET_H, SHEET_W, STOCK, WIN, T, nest_and_write, widen_windows
 from stl_bbox import vertices
 
-STOCK = 2.3
 LAYER_TOL = 0.3          # mm a plate may differ from a whole number of sheets
 MAX_LAYERS = 4
 THIN = 2.0               # MDF narrower than this breaks easily
@@ -241,7 +240,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     stl = commands.add_parser("para-stl")
     stl.add_argument("dxf", type=Path)
     stl.add_argument("saida", type=Path)
-    stl.add_argument("--t", type=float, default=2.4)
+    stl.add_argument("--t", type=float, default=T)
     stl.add_argument("--folga", type=float, default=PRESS, help="por lado, nas janelas")
     mdf = commands.add_parser("para-mdf")
     mdf.add_argument("stl", type=Path)

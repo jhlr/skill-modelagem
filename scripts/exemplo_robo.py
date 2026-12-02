@@ -16,9 +16,9 @@ from shapely.ops import unary_union
 from assembly3d import part, write_html
 from bom import report, to_text
 from collide import Collider, Part, corners
+from laserlib import T
 from robot_parts import PARTS, holes, to_measure, volume
 
-T = 2.4
 DECK_W, DECK_L = 110.0, 150.0
 UNO_AT, BATTERY_Y = (28.0, 6.0), 84.0
 SPACER = 4.0                             # board above the deck

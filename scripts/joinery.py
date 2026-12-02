@@ -17,14 +17,12 @@ from shapely.geometry.base import BaseGeometry
 
 from assembly3d import Material, part
 from collide import Part
+from dxf_preflight import EDGE_SLACK, MIN_EDGE, TOL
 from laserlib import WIN, widen_windows
 
 Vec3 = tuple[float, float, float]
 Span = tuple[float, float]
-MIN_EDGE = 4.0           # mm between a window and the outer edge of its part (laser.md)
-EDGE_SLACK = 0.1         # what `widen_windows` may eat of that margin
 OVERLAP = 0.5            # a tab reaches this far into its own body, so the union is one piece
-TOL = 0.01
 WOOD = "#c99a63"
 
 

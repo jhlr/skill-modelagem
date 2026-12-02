@@ -6,7 +6,7 @@
 
 Reports: anything outside layers CUT and ENGRAVE (layers switched off are ignored); open or unfilled geometry on
 ENGRAVE (the laser would cut it); the same path cut twice; geometry past the sheet minus its margin; and a tab window
-closer than `EDGE_MIN` to the edge of its part. Exit 1 if any file has a problem.
+closer than `MIN_EDGE` to the edge of its part. Exit 1 if any file has a problem.
 Not covered: raster PNG files, distances between two holes, art leaving its part (the generator checks that).
 """
 import argparse
@@ -32,8 +32,8 @@ SAME = 0.03                  # mm: two paths closer than this burn the same line
 MIN_REPEAT = 1.0             # mm of shared path from which a double cut counts (crossings and corners stay below)
 TOL = 0.01
 WINDOW_SHORT = (2.0, 3.2)    # short side of a tab window, mm (MDF, acrylic and the fit coupon)
-EDGE_MIN = 4.0               # a tab window keeps this distance to the edge of its part
-EDGE_LOSS = 0.1              # what `widen_windows` takes from that distance (2.3 window drawn 2.4)
+MIN_EDGE = 4.0               # a tab window keeps this distance to the edge of its part (laser.md)
+EDGE_SLACK = 0.1             # what `widen_windows` takes from that distance (2.3 window drawn 2.4)
 SHOWN = 5                    # problems of one kind listed before "and N more"
 
 
@@ -125,9 +125,9 @@ def _window_problems(cuts: list[LineString]) -> list[str]:
         if shape.area < 0.99 * frame.area or not WINDOW_SHORT[0] - TOL <= short <= WINDOW_SHORT[1] + TOL:
             continue
         gap = shape.exterior.distance(shapes[parent].exterior)
-        if gap < EDGE_MIN - EDGE_LOSS - TOL:
+        if gap < MIN_EDGE - EDGE_SLACK - TOL:
             c = shape.centroid
-            out.append(f"window at x {c.x:.1f}, y {c.y:.1f} is {gap:.2f} mm from the edge of its part, minimum {EDGE_MIN:g}")
+            out.append(f"window at x {c.x:.1f}, y {c.y:.1f} is {gap:.2f} mm from the edge of its part, minimum {MIN_EDGE:g}")
     return _limit(out, "window near an edge")
 
 

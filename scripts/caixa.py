@@ -18,11 +18,11 @@ from shapely.geometry.base import BaseGeometry
 from assembly3d import engraving, part, write_html
 from assembly_order import Move, order_problems
 from collide import Collider
-from joinery import MIN_EDGE, Joint, Plate, cut_joints, joint_problems, solids
-from laserlib import nest_and_write, text_poly
+from dxf_preflight import MIN_EDGE
+from joinery import Joint, Plate, cut_joints, joint_problems, solids
+from laserlib import STOCK, nest_and_write, text_poly
 from manual import Step, write_manual
 
-STOCK = 2.3                          # measured MDF; windows come out WIN (2.4) wide
 LIP = 5.0                            # how far a host sticks out past the wall that crosses it
 TAB = 12.0
 TWO_TABS_FROM = 4 * TAB              # edge length from which a second tab fits well
