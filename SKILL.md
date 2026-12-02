@@ -84,3 +84,12 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 3. **Organize at the source the first time**: the project folder owns the files, one subfolder per job (`1 roda/`, `carro completo (4 rodas)/`), only what that job needs. A Desktop delivery is a copy of that folder with the same names.
 4. **Reuse or regenerate in place**; no `_v2`, `copy`, `novo` siblings or half-built folders. Superseded files go to the Trash; keep third-party originals (zips) untouched, source and license in a README.
 5. **Check the final tree** (`find`) before reporting.
+
+## Readable design scripts (every CAD/DXF/STL/OpenSCAD script you write)
+A person must be able to read the script top to bottom and see the design.
+1. **Named dimensions at the top**, one line each with unit and meaning (`motor_width_mm = 22.5  # TT motor body`); no bare numbers or `x - 7.3 + 2` buried in expressions.
+2. **One function per physical part** (`side_wall()`, `motor_plate()`), named for what it is, ordered like the assembly; a short docstring says what it is and how many to make.
+3. **Derive, don't repeat**: a size used twice is a name; a position is built from the sizes it depends on, so changing one number moves everything.
+4. **Short flat functions, plain names**: no clever one-liners, no nested comprehensions, no single-letter names except `x`/`y`/`z`; explain a non-obvious shape in a comment saying why, not what.
+5. **Thin `main`**: build parts, place them, audit, write files; no geometry inside it.
+6. Reread it as a stranger before reporting; if you had to guess what a line does, rename or split it.
