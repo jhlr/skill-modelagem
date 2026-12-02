@@ -90,6 +90,7 @@ A person must be able to read the script top to bottom and see the design.
 1. **Named dimensions at the top**, one line each with unit and meaning (`motor_width_mm = 22.5  # TT motor body`); no bare numbers or `x - 7.3 + 2` buried in expressions.
 2. **One function per physical part** (`side_wall()`, `motor_plate()`), named for what it is, ordered like the assembly; a short docstring says what it is and how many to make.
 3. **Save every value once and reuse it everywhere**: a size, offset, position or computed point used more than once is a variable (`inner_width = width - 2 * wall`, `window_y = base_y + tab_height`), never retyped or recomputed. Build each from the ones it depends on, so changing one number moves everything. Intermediate results get a name too (`motor_center`, `wall_outline`), so later lines read as words, not arithmetic.
-4. **Short flat functions, plain names**: no clever one-liners, no nested comprehensions, no single-letter names except `x`/`y`/`z`; explain a non-obvious shape in a comment saying why, not what.
-5. **Thin `main`**: build parts, place them, audit, write files; no geometry inside it.
-6. Reread it as a stranger before reporting; if you had to guess what a line does, rename or split it.
+4. **Shapes and holes are reused too**: every shape, hole, slot or pattern that appears more than once is defined once and called by name, with its size as parameters (OpenSCAD: a `module`, e.g. `module screw_hole(d, depth)`, called wherever it is needed; a value that is only a number or a point is a variable; in Python the same is a function). Never copy-paste a shape or its numbers.
+5. **Short flat functions, plain names**: no clever one-liners, no nested comprehensions, no single-letter names except `x`/`y`/`z`; explain a non-obvious shape in a comment saying why, not what.
+6. **Thin `main`**: build parts, place them, audit, write files; no geometry inside it.
+7. Reread it as a stranger before reporting; if you had to guess what a line does, rename or split it.
