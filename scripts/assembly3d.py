@@ -49,6 +49,27 @@ def part(num: int, label: str, geom: BaseGeometry, o: Sequence[float], u: Sequen
             "material": material}
 
 
+BURNT = "#3b2a18"                        # colour of engraved art
+ENGRAVING_T = 0.3                        # drawn thickness of the art layer
+ENGRAVING_OUT = 0.25                     # how far it sticks out of the face; the rest sinks in so no gap shows
+
+
+def faces_along_n(u: Sequence[float], v: Sequence[float], n: Sequence[float]) -> bool:
+    """True when u x v points the same way as n, which puts the readable side of the art on the far face of the plate."""
+    (a, b, c), (d, e, f) = u, v
+    normal = (b * f - c * e, c * d - a * f, a * e - b * d)
+    return sum(x * y for x, y in zip(normal, n)) > 0
+
+
+def engraving(num: int, label: str, art: BaseGeometry, o: Sequence[float], u: Sequence[float], v: Sequence[float],
+              n: Sequence[float], t: float, far_face: bool, ex: Sequence[float] = (0, 0, 0)) -> dict[str, object]:
+    """The burnt art layer of a plate whose body is `part(..., o, u, v, n, t, ...)`. far_face: the art goes on the face at
+    o + t*n (True) or at o (False)."""
+    shift = t - (ENGRAVING_T - ENGRAVING_OUT) if far_face else -ENGRAVING_OUT
+    origin = [coord + shift * k for coord, k in zip(o, n)]
+    return part(num, label, art, origin, u, v, n, ENGRAVING_T, BURNT, ex=ex, noedge=True)
+
+
 def mesh(num: int, label: str, stl: str | Path, color: str, o: Sequence[float] = (0, 0, 0), u: Sequence[float] = (1, 0, 0),
          v: Sequence[float] = (0, 1, 0), n: Sequence[float] = (0, 0, 1), ex: Sequence[float] = (0, 0, 0), badge: bool = True,
          material: Material = "printed") -> dict[str, object]:

@@ -15,7 +15,7 @@ from shapely.affinity import translate
 from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 
-from assembly3d import part, write_html
+from assembly3d import engraving, part, write_html
 from assembly_order import Move, order_problems
 from collide import Collider
 from joinery import MIN_EDGE, Joint, Plate, cut_joints, joint_problems, solids
@@ -28,7 +28,6 @@ TAB = 12.0
 TWO_TABS_FROM = 4 * TAB              # edge length from which a second tab fits well
 MIN_INNER = TAB + 2 * MIN_EDGE       # shorter than this, a tab leaves no body around it
 MIN_HEIGHT = 2 * MIN_EDGE + 8.0      # the side tab needs its window MIN_EDGE from the top and bottom of front and back
-BURNT = "#3b2a18"
 PULL = 25.0                          # mm a part is shown away from its place (viewer and manual)
 COLORS = {"frente": "#c99a63", "tras": "#c99a63", "esquerda": "#b5844f", "direita": "#b5844f", "fundo": "#a9763f",
           "tampa": "#d8ad78"}
@@ -116,9 +115,8 @@ def write(made: Box, out: Path, art: Mapping[str, BaseGeometry] | None = None) -
     for number, (name, plate) in enumerate(made.plates.items(), 1):
         if name in art:
             n = plate.normal
-            face = [plate.origin[i] + plate.t * n[i] for i in range(3)]
-            parts.append(part(number, name, art[name], face, plate.u, plate.v, n, 0.3, BURNT,
-                              ex=[PULL * c for c in n], noedge=True))
+            parts.append(engraving(number, name, art[name], plate.origin, plate.u, plate.v, n, plate.t, far_face=True,
+                                   ex=[PULL * c for c in n]))
     legend = [[num, name, "01", "", "", "ok"] for num, name in enumerate(made.plates, 1)]
     write_html(out / "montagem_3d.html", _title(made), parts, legend, *_camera(made))
     return sheets

@@ -16,7 +16,7 @@ from shapely.geometry import Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from assembly3d import part, write_html
+from assembly3d import engraving, part, write_html
 from assembly_order import Move, order_problems
 from collide import Collider, Part
 from joint_audit import Place, audit
@@ -35,7 +35,7 @@ SIDES = {"G": "P"}                       # part with a side tab -> host
 MOVES = (Move((1,)),                                          # base on the table
          Move((2,), ((0, 0, 20),)),                           # wall down into the base
          Move((3,), ((0, -SLIDE, 20), (0, -SLIDE, 0))))       # gusset down into the long slot, then into the wall
-WOOD, DARK_WOOD, BURNT = "#c99a63", "#b5844f", "#3b2a18"
+WOOD, DARK_WOOD = "#c99a63", "#b5844f"
 EXPLODE = {"B": (0, 0, -20), "P": (0, 20, 0), "G": (0, -20, 0)}
 
 
@@ -103,8 +103,8 @@ def main(out: Path, polys: Mapping[str, Polygon] | None = None) -> None:
     problems = check(polys, placed, art)
     assert not problems, "checks failed:\n  " + "\n  ".join(problems)
     parts = assemble(polys, placed)
-    engraved = part(2, "parede", art, (WALL_X0, WALL_Y0 - 0.25, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.3, BURNT,
-                    ex=EXPLODE["P"], noedge=True)
+    engraved = engraving(2, "parede", art, (WALL_X0, WALL_Y0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.0, far_face=False,
+                         ex=EXPLODE["P"])
 
     out.mkdir(parents=True, exist_ok=True)
     sheets = nest_and_write([("B", polys["B"], [], None), ("P", polys["P"], [], art), ("G", polys["G"], [], None)],
