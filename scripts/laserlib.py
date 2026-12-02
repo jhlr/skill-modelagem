@@ -9,7 +9,7 @@ line becomes a LINE_W-wide solid stroke on ENGRAVE; text becomes glyph outlines.
 Needs: ezdxf shapely matplotlib (create a venv, they are not global).
 """
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from itertools import combinations
 from pathlib import Path
 from typing import Literal, NamedTuple, TypedDict, cast, overload
@@ -168,6 +168,28 @@ ALGOS = (rectpack.MaxRectsBssf, rectpack.MaxRectsBaf, rectpack.MaxRectsBl)
 Region = tuple[float, float, float, float]      # free rectangle of a leftover sheet: x0, y0, x1, y1 from its bottom-left
 
 
+def grid_positions(bounds: Region, width: float, height: float, step: float) -> Iterator[tuple[float, float]]:
+    """Lower-left corners for a `width` x `height` item inside `bounds`, bottom row first, left to right."""
+    x0, y0, x1, y1 = bounds
+    y = y0
+    while y + height <= y1:
+        x = x0
+        while x + width <= x1:
+            yield x, y
+            x += step
+        y += step
+
+
+def first_fit(item: BaseGeometry, positions: Iterable[tuple[float, float]], fits: Callable[[BaseGeometry], bool]) -> BaseGeometry | None:
+    """Copy of `item` moved so its lower-left bound sits at the first position where `fits(copy)` is true; None if none does."""
+    left, bottom, _, _ = item.bounds
+    for x, y in positions:
+        moved = affinity.translate(item, x - left, y - bottom)
+        if fits(moved):
+            return moved
+    return None
+
+
 def place_label(poly: Polygon, txt: str, cap: float = 2.6, avoid: BaseGeometry | None = None) -> BaseGeometry | None:
     """Engrave-label geometry placed inside `poly` (>= 2 mm from its edge, >= 1.5 mm from `avoid`). None if no room."""
     from shapely.prepared import prep
@@ -180,19 +202,8 @@ def place_label(poly: Polygon, txt: str, cap: float = 2.6, avoid: BaseGeometry |
         free = free.difference(avoid.buffer(1.5))
     if free.is_empty:
         return None
-    pf = prep(free)
-    x0, y0, x1, y1 = poly.bounds
     step = 2.0 if poly.area < 8000 else 5.0
-    y = y0
-    while y + (ty1 - ty0) <= y1:
-        x = x0
-        while x + (tx1 - tx0) <= x1:
-            g = affinity.translate(t0, x - tx0, y - ty0)
-            if pf.contains(g):
-                return g
-            x += step
-        y += step
-    return None
+    return first_fit(t0, grid_positions(poly.bounds, tx1 - tx0, ty1 - ty0, step), prep(free).contains)
 
 
 NestPart = (tuple[str, BaseGeometry, Sequence[LineString]]
@@ -391,35 +402,19 @@ def _sheet_label(polys: Sequence[BaseGeometry], text: str, engraved: Sequence[Ba
     to the free interior of a part (>= 3 mm from its holes, edges and existing engraving); warn if there is no room."""
     from shapely.prepared import prep
     busy = prep(unary_union([Polygon(g.exterior) for g in flat(polys)]).buffer(3.0))   # filled outlines: never label inside a part's own cut-outs
-    for cap in (6.0, 4.0):
-        t0 = text_poly(text, cap, 0, 0)
-        tx0, ty0, tx1, ty1 = t0.bounds
-        w, h = tx1 - tx0, ty1 - ty0
-        y = MARGIN
-        while y + h <= SHEET_H - MARGIN:
-            x = MARGIN
-            while x + w <= SHEET_W - MARGIN:
-                if not busy.intersects(box(x, y, x + w, y + h)):
-                    return affinity.translate(t0, x - tx0, y - ty0)
-                x += 3.0
-            y += 3.0
     inside: BaseGeometry = unary_union(flat(polys)).buffer(-3.0)             # parts minus their holes, inset 3 mm
     if engraved:
         inside = inside.difference(unary_union(list(engraved)).buffer(3.0))
     pin = prep(inside)
-    for cap in (6.0, 4.0):
-        t0 = text_poly(text, cap, 0, 0)
-        tx0, ty0, tx1, ty1 = t0.bounds
-        w, h = tx1 - tx0, ty1 - ty0
-        y = MARGIN
-        while y + h <= SHEET_H - MARGIN:
-            x = MARGIN
-            while x + w <= SHEET_W - MARGIN:
-                g = affinity.translate(t0, x - tx0, y - ty0)
-                if pin.contains(g):
-                    return g
-                x += 3.0
-            y += 3.0
+    sheet_area: Region = (MARGIN, MARGIN, SHEET_W - MARGIN, SHEET_H - MARGIN)
+    for in_free_area in (True, False):      # first the free sheet, then the interior of a part
+        for cap in (6.0, 4.0):
+            label = text_poly(text, cap, 0, 0)
+            left, bottom, right, top = label.bounds
+            fits = (lambda g: not busy.intersects(g.envelope)) if in_free_area else pin.contains
+            found = first_fit(label, grid_positions(sheet_area, right - left, top - bottom, 3.0), fits)
+            if found is not None:
+                return found
     print(f"WARNING: no free area for the sheet label '{text}'")
     return None
 
