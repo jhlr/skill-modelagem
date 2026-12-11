@@ -29,7 +29,7 @@ each check a broken input and fails if it stays quiet.
 ## How to use it
 Ask in plain language, with the sizes you have. For example:
 
-> Make a box for an Arduino Uno and a 9 V battery in 3 mm MDF, closed lid, space-themed drawings.
+> Make a box for an Arduino Uno and a 9 V battery in MDF, closed lid, space-themed drawings.
 
 > I need a phone stand that holds the phone upright; print it on the Ender.
 
