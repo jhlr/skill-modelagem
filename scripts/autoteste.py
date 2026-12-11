@@ -637,7 +637,15 @@ SUITES: tuple[Callable[[Path], Iterator[Case]], ...] = (joint_cases, sheet_cases
                                                     convert_cases, leftover_cases,
                                                     bom_cases, manual_cases,
                                                     order_cases)
-QUIET: tuple[Callable[[Path], list[str]], ...] = (preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet, leftover_quiet,
+def stack_quiet(workdir: Path) -> list[str]:
+    """Layers that only touch share nothing, even when a face lands on a voxel centre and floats round it inwards."""
+    layers = [part(k + 1, f"layer{k}", box(0, 0, 40, 40), (0, 0, 30.0 + 2.4 * (k + 1)), (1, 0, 0), (0, 1, 0),
+                   (0, 0, 1), 2.4, "#000000") for k in range(40)]
+    return [f"{a} and {b} only touch but collide ({mm3:.0f} mm3)"
+            for (a, b), (mm3, _) in Collider().collisions(layers).items()]
+
+
+QUIET: tuple[Callable[[Path], list[str]], ...] = (stack_quiet, preflight_quiet, print_quiet, fit_quiet, box_quiet, mesh_quiet, convert_quiet, leftover_quiet,
                                                bom_quiet, manual_quiet)
 
 

@@ -36,6 +36,16 @@ WIN = 2.4                     # drawn window / slot width for stock measured 2.3
 SHEET_W, SHEET_H = 280.0, 200.0   # real stock is 20x28 cm (corrected 2026-11-19; was 300)
 MARGIN, GAP = 5.0, 5.0
 SHEET = Sheet(SHEET_W, SHEET_H, MARGIN)
+CUT_COLOR, ENGRAVE_COLOR = 1, 5   # ACI red / blue, set on every entity (AutoLaser/RDWorks-style software maps by entity color)
+
+
+def set_entity_colors(cut: int, engrave: int) -> None:
+    """Override the ACI colors of CUT / ENGRAVE (layers and entities). AutoLaser reads the DXF with red and blue
+    swapped (CUT shows blue, ENGRAVE red), so for it use set_entity_colors(cut=5, engrave=1)."""
+    global CUT_COLOR, ENGRAVE_COLOR
+    CUT_COLOR, ENGRAVE_COLOR = cut, engrave
+
+
 LINE_W = 0.4                  # drawn lines -> 0.4 mm solid strokes on ENGRAVE (the laser cuts green/open lines)
 FONT = "/System/Library/Fonts/Avenir Next.ttc"
 
@@ -89,8 +99,8 @@ def ring_stroke(cx: float, cy: float, r: float) -> BaseGeometry:
 def new_doc() -> Drawing:
     doc = new("R2010")
     doc.units = units.MM
-    doc.layers.add("CUT", color=1)
-    doc.layers.add("ENGRAVE", color=5)
+    doc.layers.add("CUT", color=CUT_COLOR)
+    doc.layers.add("ENGRAVE", color=ENGRAVE_COLOR)
     doc.layers.add("FOLHA_20x30_REF", color=8).off()
     return doc
 
@@ -101,15 +111,16 @@ def ref_outline(msp: Modelspace) -> None:
 
 
 def emit_engrave(msp: Modelspace, geom: BaseGeometry | None, dx: float = 0.0, dy: float = 0.0) -> None:
-    """Closed LWPOLYLINE + solid HATCH on ENGRAVE for every polygon of geom."""
+    """Filled area on ENGRAVE for every polygon of geom: a closed LWPOLYLINE per ring (outer and holes) plus one solid HATCH.
+    Some laser software (AutoLaser) ignores a HATCH without its boundary polylines, so both are written, same color."""
     if geom is None:
         return
     for g in flat([geom]):
-        hatch = msp.add_hatch(color=256, dxfattribs={"layer": "ENGRAVE"})   # BYLAYER (blue); the ezdxf default is black
+        hatch = msp.add_hatch(color=ENGRAVE_COLOR, dxfattribs={"layer": "ENGRAVE"})   # explicit blue: laser software maps by entity color, not layer
         for rg in [g.exterior, *g.interiors]:
             pts = [(x + dx, y + dy) for x, y in list(rg.coords)[:-1]]
-            msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "ENGRAVE"})
             hatch.paths.add_polyline_path(pts, is_closed=True)
+            msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": "ENGRAVE", "color": ENGRAVE_COLOR})
 
 
 def render_dxf(path: Path, out_dir: Path, sheet_ref: bool = True) -> None:
@@ -152,10 +163,10 @@ def make_coupon(path: Path, center: float = T, steps: int = 13, step: float = 0.
     pitch, cw = 6.5, 46.0
     ch = pitch * len(vals) + 6
     m = MARGIN
-    msp.add_lwpolyline(rect(m, m, m + cw, m + ch), close=True, dxfattribs={"layer": "CUT"})
+    msp.add_lwpolyline(rect(m, m, m + cw, m + ch), close=True, dxfattribs={"layer": "CUT", "color": CUT_COLOR})
     for i, v in enumerate(vals):
         cy = m + ch - 3 - pitch * (i + 0.5)
-        msp.add_lwpolyline(rect(m + 26, cy - v / 2, m + 40, cy + v / 2), close=True, dxfattribs={"layer": "CUT"})
+        msp.add_lwpolyline(rect(m + 26, cy - v / 2, m + 40, cy + v / 2), close=True, dxfattribs={"layer": "CUT", "color": CUT_COLOR})
         emit_engrave(msp, text_poly(f"{v:.2f}", 2.6, m + 6, cy - 1.3))
         if abs(v - center) < 1e-9:
             emit_engrave(msp, stroke(rect(m + 3, cy - 3.0, m + 43, cy + 3.0), closed=True))
@@ -393,9 +404,9 @@ def _cut(msp: Modelspace, spot: _Placement) -> list[Polygon]:
     outlines = flat([_put(spot.item["poly"], spot)])
     for g in outlines:
         for rg in [g.exterior, *g.interiors]:
-            msp.add_lwpolyline(list(rg.coords)[:-1], close=True, dxfattribs={"layer": "CUT"})
+            msp.add_lwpolyline(list(rg.coords)[:-1], close=True, dxfattribs={"layer": "CUT", "color": CUT_COLOR})
     for line in spot.item["lines"]:
-        msp.add_lwpolyline(list(cast(LineString, _put(line, spot)).coords), dxfattribs={"layer": "CUT"})
+        msp.add_lwpolyline(list(cast(LineString, _put(line, spot)).coords), dxfattribs={"layer": "CUT", "color": CUT_COLOR})
     return outlines
 
 

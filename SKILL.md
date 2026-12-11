@@ -32,6 +32,7 @@ A new rule goes in the file of its area; this one only gets what applies to ever
 | File | Job |
 |---|---|
 | `laserlib.py` | DXF drawing, text and art, raster engraving, fit (`widen_windows`, `make_coupon`), nesting (`nest_and_write`), previews (`render_dxf`) |
+| `nest_chain.py` | `nest_chain(cut, art, sheet_w, sheet_h)`: ONE repeated piece nested by its real shape (zig-zag chain of 0/180 or 90/270 copies + first-fit fill) for interlocking shapes the box packer wastes; ~90 s, `fast=True` ~10 s. Used by the book holder (14 per sheet) |
 | `dxf_preflight.py <dxf\|folder> [--margem 5]` | final check of the DXF as the laser sees it (see Checks); `nest_and_write` runs it before writing |
 | `converter.py recomendar\|para-stl\|para-mdf` | which process each part should use and why; DXF -> STL parts; flat-plate STL -> DXF |
 | `joint_audit.py` | `audit(...)`: every tab against its window, empty windows, interference (flat base + standing parts) |

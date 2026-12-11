@@ -25,6 +25,7 @@ from assembly3d import Part, Shape
 
 VOXEL = 0.8                              # voxel side, mm (a third of a 2.4 mm sheet)
 MIN_VOLUME = 6.0                         # shared mm3 from which it counts as a collision
+FACE = 1e-6                              # mm; a voxel centre this close to a face is on it, not inside
 Vec = npt.NDArray[np.float64]
 Voxels = frozenset[tuple[int, int, int]]
 
@@ -52,7 +53,7 @@ def inside(p: Part, points: Vec) -> npt.NDArray[np.bool_]:
     o, u, v, n, t = frame(p)
     rel = points - o
     depth = rel @ n
-    keep = (depth > 0) & (depth < t)
+    keep = (depth > FACE) & (depth < t - FACE)
     a, b = (rel @ u)[keep], (rel @ v)[keep]
     hit = np.zeros(len(a), dtype=bool)
     for shape in p["shape"]:
