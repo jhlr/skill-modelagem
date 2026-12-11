@@ -25,6 +25,10 @@ that workshop's. Check them against yours before cutting or printing. Some comme
 The checks are digital: a design that passes them has not been proven on a real cut or print. `scripts/autoteste.py` feeds
 each check a broken input and fails if it stays quiet.
 
+## Used with
+- Claude Sonnet modelled 28 workshop projects with it in one semester: boxes, toys, robots, lamps, 3D-printed parts.
+- Gemini also follows it: give it the repository link, with no install.
+
 ## Install
 ```bash
 git clone https://github.com/jhlr/skill-modelagem ~/.claude/skills/modelagem
