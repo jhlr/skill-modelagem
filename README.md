@@ -11,6 +11,7 @@ that workshop's. Check them against yours before cutting or printing. Some comme
 | Area | Capability | Script in `scripts/` |
 |---|---|---|
 | Laser | DXF sheets with outlined text, art, raster engraving, fit compensation, nesting (leftover stock too) and previews | `laserlib.py` |
+| Laser | Nesting of one repeated piece by its real shape, for interlocking pieces the box packer wastes | `nest_chain.py` |
 | Laser | Pre-flight of the final DXF: open geometry, double cuts, sheet limits, windows too close to an edge | `dxf_preflight.py` |
 | Laser | Closed-window box from its inner sizes, no finger joints and no glue | `caixa.py` |
 | Joints | A joint declared once cuts the window and adds the tab; audit of every tab against its window | `joinery.py`, `joint_audit.py` |
@@ -24,6 +25,19 @@ that workshop's. Check them against yours before cutting or printing. Some comme
 
 The checks are digital: a design that passes them has not been proven on a real cut or print. `scripts/autoteste.py` feeds
 each check a broken input and fails if it stays quiet.
+
+## How to use it
+Ask in plain language, with the sizes you have. For example:
+
+> Make a box for an Arduino Uno and a 9 V battery in 3 mm MDF, closed lid, space-themed drawings.
+
+> I need a phone stand that holds the phone upright; print it on the Ender.
+
+> Nest 20 of these keychains on one sheet with our names engraved.
+
+The skill asks what is missing (theme, material, measurements of the real parts) and then delivers, per project:
+DXF sheets ready for the laser with PNG previews, or STL/G-code for the printer; the joint audit and the 3D collision
+test, which must pass before anything is written; and an interactive 3D viewer of the assembled piece.
 
 ## Used with
 - Claude Sonnet modelled 28 workshop projects with it in one semester: boxes, toys, robots, lamps, 3D-printed parts.
